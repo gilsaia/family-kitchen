@@ -6,9 +6,11 @@
     >
       <view style="display: flex; justify-content: space-between; align-items: center;">
         <view>
-          <view style="font-size: 24rpx; opacity: 0.9;">{{ selectedDate }} · 我家厨房</view>
+          <view style="font-size: 24rpx; opacity: 0.9;">
+            {{ selectedDate === todayStr ? `今天 (${selectedDate})` : selectedDate }} · 我家厨房
+          </view>
           <view style="font-size: 38rpx; font-weight: 700; margin-top: 8rpx;">
-            {{ scope === "today" ? `今日已排 ${todayPlans.length} 道菜` : `本周共排 ${weekPlans.length} 道菜` }}
+            {{ selectedDate === todayStr ? `今日已排 ${displayedPlans.length} 道菜` : `当日已排 ${displayedPlans.length} 道菜` }}
           </view>
         </view>
         <view
@@ -21,9 +23,9 @@
       <view
         style="display: flex; justify-content: space-between; margin-top: 24rpx; font-size: 24rpx; opacity: 0.95;"
       >
-        <text>预估备菜约 {{ totalPrepMinutes }} 分钟</text>
-        <text style="text-decoration: underline; font-weight: 600;" @tap="generateWeekShopping">
-          一键生成本周买菜清单 →
+        <text>这 7 天共 {{ windowPlans.length }} 道 · 当日约 {{ totalPrepMinutes }} 分钟</text>
+        <text style="text-decoration: underline; font-weight: 600;" @tap="generateWindowShopping">
+          生成这7天买菜清单 →
         </text>
       </view>
     </view>
@@ -43,7 +45,7 @@
           :style="scope === 'week' ? 'background:#fff;color:#2b241e;box-shadow:0 2rpx 6rpx rgba(0,0,0,0.06);' : 'color:#7e7267;'"
           @tap="scope = 'week'"
         >
-          本周排期
+          近7天排期
         </view>
       </view>
       <view style="display: flex; gap: 20rpx; align-items: center;">
@@ -52,23 +54,46 @@
       </view>
     </view>
 
-    <!-- 7-Day Interactive Calendar Strip (Week Mode) -->
-    <view v-if="scope === 'week'" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 10rpx;">
-      <view
-        v-for="day in weekDays"
-        :key="day.dateStr"
-        style="padding: 14rpx 6rpx; border-radius: 20rpx; text-align: center; border: 2rpx solid #efe7dc;"
-        :style="selectedDate === day.dateStr ? 'background:#d95d39;color:#fff;border-color:#d95d39;' : 'background:#fff;color:#7e7267;'"
-        @tap="selectedDate = day.dateStr"
-      >
-        <view style="font-size: 22rpx;">{{ day.weekday }}</view>
-        <view style="font-size: 26rpx; font-weight: 700; margin-top: 4rpx;">{{ day.isToday ? "今" : day.dayNum }}</view>
+    <!-- Rolling 7-Day Calendar Strip with Prev / Today / Next -->
+    <view v-if="scope === 'week'" style="display: flex; flex-direction: column; gap: 12rpx;">
+      <view style="display: flex; justify-content: space-between; align-items: center; padding: 0 4rpx;">
+        <text style="font-size: 24rpx; color: #7e7267; padding: 6rpx 14rpx; background: #fff; border-radius: 999rpx; border: 2rpx solid #efe7dc;" @tap="shiftWindow(-7)">
+          ‹ 前7天
+        </text>
+        <view style="display: flex; align-items: center; gap: 12rpx;">
+          <text style="font-size: 24rpx; font-weight: 600; color: #2b241e;">{{ rangeLabel }}</text>
+          <text
+            v-if="offsetDays !== 0"
+            style="font-size: 22rpx; color: #d95d39; font-weight: 600;"
+            @tap="resetToTodayWindow"
+          >
+            回今天
+          </text>
+        </view>
+        <text style="font-size: 24rpx; color: #d95d39; font-weight: 600; padding: 6rpx 14rpx; background: #fdeee8; border-radius: 999rpx;" @tap="shiftWindow(7)">
+          后7天 ›
+        </text>
+      </view>
+
+      <view style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 8rpx;">
         <view
-          style="width: 10rpx; height: 10rpx; border-radius: 999rpx; margin: 6rpx auto 0;"
-          :style="{
-            background: day.count > 0 ? (selectedDate === day.dateStr ? '#fff' : '#d95d39') : 'transparent',
-          }"
-        ></view>
+          v-for="day in windowDays"
+          :key="day.dateStr"
+          style="padding: 14rpx 4rpx; border-radius: 20rpx; text-align: center; border: 2rpx solid #efe7dc;"
+          :style="selectedDate === day.dateStr ? 'background:#d95d39;color:#fff;border-color:#d95d39;' : 'background:#fff;color:#7e7267;'"
+          @tap="selectedDate = day.dateStr"
+        >
+          <view style="font-size: 22rpx;">{{ day.weekday }}</view>
+          <view style="font-size: 24rpx; font-weight: 700; margin-top: 6rpx;">
+            {{ day.isToday ? "今" : day.label }}
+          </view>
+          <view
+            style="width: 10rpx; height: 10rpx; border-radius: 999rpx; margin: 6rpx auto 0;"
+            :style="{
+              background: day.count > 0 ? (selectedDate === day.dateStr ? '#fff' : '#d95d39') : 'transparent',
+            }"
+          ></view>
+        </view>
       </view>
     </view>
 
@@ -76,8 +101,8 @@
     <view v-if="displayedPlans.length === 0" class="card" style="text-align: center; padding: 56rpx 32rpx;">
       <view style="font-size: 56rpx; margin-bottom: 10rpx;">🍽️</view>
       <view style="font-size: 30rpx; font-weight: 700;">{{ selectedDate }} 还没排菜</view>
-      <view style="font-size: 24rpx; color: #7e7267; margin-top: 10rpx;">摇一道菜、去菜谱库挑，或让 AI 帮你规划</view>
-      <view class="btn-primary" style="margin-top: 28rpx;" @tap="handleRandomPick">🎲 帮我随机选一道</view>
+      <view style="font-size: 24rpx; color: #7e7267; margin-top: 10rpx;">摇一道菜加入这天，或去菜谱库挑选</view>
+      <view class="btn-primary" style="margin-top: 28rpx;" @tap="handleRandomPick">🎲 给这天随机选一道</view>
     </view>
 
     <!-- Dish Cards with Left Accent Bar -->
@@ -129,50 +154,81 @@ import { kitchenApi, type MealPlan, type Recipe } from "@/api/kitchen";
 import { useUserStore } from "@/stores/user";
 
 const userStore = useUserStore();
-const scope = ref<"today" | "week">("today");
-const weekPlans = ref<MealPlan[]>([]);
+const scope = ref<"today" | "week">("week");
+const windowPlans = ref<MealPlan[]>([]);
+const offsetDays = ref(0);
 
 function fmtDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const now = new Date();
-const todayStr = fmtDate(now);
+function addDays(base: Date, delta: number): Date {
+  const d = new Date(base);
+  d.setDate(d.getDate() + delta);
+  return d;
+}
+
+const todayDate = new Date();
+const todayStr = fmtDate(todayDate);
 const selectedDate = ref(todayStr);
 
-const monday = new Date(now);
-monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-const sunday = new Date(monday);
-sunday.setDate(monday.getDate() + 6);
-const weekStart = fmtDate(monday);
-const weekEnd = fmtDate(sunday);
+const windowStartDate = computed(() => addDays(todayDate, offsetDays.value));
+const windowStartStr = computed(() => fmtDate(windowStartDate.value));
+const windowEndStr = computed(() => fmtDate(addDays(windowStartDate.value, 6)));
 
-const weekDays = computed(() => {
-  const labels = ["一", "二", "三", "四", "五", "六", "日"];
-  return labels.map((weekday, idx) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + idx);
+const rangeLabel = computed(() => {
+  const s = windowStartDate.value;
+  const e = addDays(s, 6);
+  return `${s.getMonth() + 1}/${s.getDate()} ~ ${e.getMonth() + 1}/${e.getDate()}`;
+});
+
+const windowDays = computed(() => {
+  const weekdayNames = ["日", "一", "二", "三", "四", "五", "六"];
+  return Array.from({ length: 7 }, (_, idx) => {
+    const d = addDays(windowStartDate.value, idx);
     const ds = fmtDate(d);
+    const isMonthStart = d.getDate() === 1;
     return {
-      weekday,
-      dayNum: d.getDate(),
+      weekday: weekdayNames[d.getDay()],
+      label: isMonthStart ? `${d.getMonth() + 1}/1` : String(d.getDate()),
       dateStr: ds,
       isToday: ds === todayStr,
-      count: weekPlans.value.filter((p) => p.plan_date === ds).length,
+      count: windowPlans.value.filter((p) => p.plan_date === ds).length,
     };
   });
 });
 
-const todayPlans = computed(() => weekPlans.value.filter((p) => p.plan_date === todayStr));
 const displayedPlans = computed(() =>
-  weekPlans.value.filter((p) => p.plan_date === selectedDate.value)
+  windowPlans.value.filter((p) => p.plan_date === selectedDate.value)
 );
 const totalPrepMinutes = computed(() =>
   displayedPlans.value.reduce((acc, p) => acc + (p.recipe.prep_minutes || 15), 0)
 );
 
-function selectToday() {
+async function loadPlans() {
+  const ok = await userStore.ensureAuthenticated();
+  if (!ok) return;
+  windowPlans.value = await kitchenApi.listMealPlans(windowStartStr.value, windowEndStr.value);
+}
+
+async function shiftWindow(delta: number) {
+  offsetDays.value += delta;
+  selectedDate.value = windowStartStr.value;
+  await loadPlans();
+}
+
+async function resetToTodayWindow() {
+  offsetDays.value = 0;
+  selectedDate.value = todayStr;
+  await loadPlans();
+}
+
+async function selectToday() {
   scope.value = "today";
+  if (offsetDays.value !== 0) {
+    offsetDays.value = 0;
+    await loadPlans();
+  }
   selectedDate.value = todayStr;
 }
 
@@ -188,12 +244,6 @@ function freshCount(r: Recipe) {
 
 function mealLabel(type: string) {
   return type === "lunch" ? "午餐" : type === "breakfast" ? "早餐" : "晚餐";
-}
-
-async function loadPlans() {
-  const ok = await userStore.ensureAuthenticated();
-  if (!ok) return;
-  weekPlans.value = await kitchenApi.listMealPlans(weekStart, weekEnd);
 }
 
 onShow(() => {
@@ -217,9 +267,12 @@ async function removePlan(id: number) {
   await loadPlans();
 }
 
-async function generateWeekShopping() {
-  await kitchenApi.generateShopping({ start_date: weekStart, end_date: weekEnd });
-  uni.showToast({ title: "买菜清单已生成", icon: "success" });
+async function generateWindowShopping() {
+  await kitchenApi.generateShopping({
+    start_date: windowStartStr.value,
+    end_date: windowEndStr.value,
+  });
+  uni.showToast({ title: "这7天买菜清单已生成", icon: "success" });
   setTimeout(() => uni.switchTab({ url: "/pages/shopping/index" }), 400);
 }
 

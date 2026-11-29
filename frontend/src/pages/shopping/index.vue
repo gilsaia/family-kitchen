@@ -18,7 +18,7 @@
           style="flex: 1; padding: 16rpx 20rpx; font-size: 26rpx;"
           @tap="syncFromWeekMenu"
         >
-          {{ syncing ? "同步中..." : "🔄 从本周菜单同步" }}
+          {{ syncing ? "同步中..." : "🔄 同步未来7天菜单" }}
         </view>
         <view
           class="btn-soft"
@@ -151,11 +151,9 @@ function fmtDate(d: Date): string {
 function getDateRange() {
   const now = new Date();
   const today = fmtDate(now);
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-  return { today, weekStart: fmtDate(monday), weekEnd: fmtDate(sunday) };
+  const nextWeekEnd = new Date(now);
+  nextWeekEnd.setDate(now.getDate() + 6);
+  return { today, weekStart: today, weekEnd: fmtDate(nextWeekEnd) };
 }
 
 const isEmpty = computed(() => {
