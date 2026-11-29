@@ -82,6 +82,9 @@
           </view>
           <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">💡 {{ dish.key_point }}</view>
         </view>
+        <view class="btn-primary" style="background: #3e8e63;" @tap="applyFridgePlan">
+          ✓ 一键加入今日菜单 & 同步补买清单
+        </view>
       </view>
 
       <view
@@ -95,10 +98,39 @@
         <view
           v-for="(rec, idx) in activeTask.result_payload?.recommendations || []"
           :key="idx"
-          style="background: #faf7f2; padding: 20rpx; border-radius: 18rpx;"
+          style="background: #faf7f2; padding: 20rpx; border-radius: 18rpx; display: flex; flex-direction: column; gap: 10rpx;"
         >
-          <view style="font-weight: 700;">{{ rec.title }}</view>
-          <view style="font-size: 24rpx; color: #7e7267; margin-top: 6rpx;">{{ rec.reason }}</view>
+          <view style="display: flex; justify-content: space-between; align-items: center;">
+            <text style="font-weight: 700; font-size: 28rpx;">{{ rec.title }}</text>
+            <text v-if="rec.matched_local_recipe_id" class="badge-green">已在本地库</text>
+          </view>
+          <view style="font-size: 24rpx; color: #7e7267;">{{ rec.reason }}</view>
+          <view style="display: flex; gap: 12rpx; margin-top: 4rpx;">
+            <view
+              v-if="rec.matched_local_recipe_id"
+              class="btn-soft"
+              style="flex: 1; padding: 12rpx;"
+              @tap="openLocalRecipe(rec.matched_local_recipe_id)"
+            >
+              查看本地菜谱
+            </view>
+            <view
+              v-if="rec.matched_local_recipe_id"
+              class="btn-primary"
+              style="flex: 1; padding: 12rpx;"
+              @tap="addLocalToToday(rec.matched_local_recipe_id, rec.title)"
+            >
+              + 加入今日菜单
+            </view>
+            <view
+              v-else
+              class="btn-primary"
+              style="flex: 1; padding: 12rpx;"
+              @tap="quickResearchFromRec(rec.title)"
+            >
+              🔎 一键生成完整菜谱并入库
+            </view>
+          </view>
         </view>
       </view>
 
@@ -117,6 +149,23 @@
         >
           <text style="font-weight: 700; color: #d95d39;">{{ day.plan_date }}：</text>
           <text>{{ (day.meals || []).flatMap((m: any) => (m.dishes || []).map((d: any) => d.title)).join("、") }}</text>
+        </view>
+        <view class="btn-primary" style="background: #3e8e63;" @tap="applyWeekPlan">
+          ✓ 一键写入近 7 天菜单
+        </view>
+      </view>
+
+      <view
+        v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'merge_feedback'"
+        class="card"
+        style="display: flex; flex-direction: column; gap: 14rpx; border: 3rpx solid #c48319;"
+      >
+        <view style="font-size: 28rpx; font-weight: 700; color: #c48319;">
+          📝 实践复盘合并草稿已就绪
+        </view>
+        <view style="font-size: 26rpx;">{{ activeTask.result_payload?.changes_summary }}</view>
+        <view class="btn-primary" style="background: #3e8e63;" @tap="applyFeedbackMerge">
+          ✓ 确认升级为我家私房新版
         </view>
       </view>
 
@@ -233,6 +282,25 @@
         />
         <view class="btn-soft" @tap="submitSearch">本地底库 + 联网推荐</view>
       </view>
+
+      <!-- Recent AI Task History (never lose results when switching tabs) -->
+      <view v-if="recentTasks.length" class="card" style="display: flex; flex-direction: column; gap: 14rpx;">
+        <view style="font-size: 28rpx; font-weight: 700;">🕘 最近生成记录（点击可回看并导入）</view>
+        <view
+          v-for="t in recentTasks"
+          :key="t.id"
+          style="display: flex; justify-content: space-between; align-items: center; padding: 14rpx 16rpx; background: #faf7f2; border-radius: 16rpx;"
+          @tap="selectRecentTask(t)"
+        >
+          <view style="flex: 1; min-width: 0; padding-right: 12rpx;">
+            <view style="font-size: 26rpx; font-weight: 600;">{{ taskLabel(t) }}</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">{{ taskPreview(t) }}</view>
+          </view>
+          <text :class="t.status === 'succeeded' ? 'badge-green' : 'badge-amber'">
+            {{ t.status === "succeeded" ? "查看/导入" : t.status }}
+          </text>
+        </view>
+      </view>
     </template>
   </view>
 </template>
@@ -252,10 +320,45 @@ const rawText = ref("");
 const searchQuery = ref("");
 const polling = ref(false);
 const activeTask = ref<AgentTask | null>(null);
+const recentTasks = ref<AgentTask[]>([]);
 
-onShow(() => {
-  userStore.ensureAuthenticated();
+async function loadRecent() {
+  try {
+    recentTasks.value = await kitchenApi.listAgentTasks(6);
+  } catch {
+    recentTasks.value = [];
+  }
+}
+
+onShow(async () => {
+  const ok = await userStore.ensureAuthenticated();
+  if (ok && userStore.canUseAi) {
+    await loadRecent();
+  }
 });
+
+function taskLabel(t: AgentTask) {
+  const map: Record<string, string> = {
+    research_recipe: "🔎 名厨菜谱研究",
+    parse_recipe: "📋 菜谱整理",
+    fridge_plan: "🧊 清冰箱菜单",
+    plan_week: "📅 本周菜单规划",
+    search_recipes: "🔍 定制搜菜",
+    merge_feedback: "📝 复盘内化",
+  };
+  return map[t.task_type] || t.task_type;
+}
+
+function taskPreview(t: AgentTask) {
+  if (t.status === "failed") return t.error_message || "执行失败";
+  const p = t.result_payload || {};
+  return p.title || p.summary || p.leftover_summary || p.planning_notes || p.changes_summary || "点击查看结果";
+}
+
+function selectRecentTask(t: AgentTask) {
+  activeTask.value = t;
+  uni.pageScrollTo({ scrollTop: 0, duration: 200 });
+}
 
 async function pollTask(taskId: string) {
   polling.value = true;
@@ -267,6 +370,7 @@ async function pollTask(taskId: string) {
     if (task.status === "succeeded" || task.status === "failed") {
       activeTask.value = task;
       polling.value = false;
+      await loadRecent();
       if (task.status === "failed") {
         uni.showToast({ title: task.error_message || "任务失败", icon: "none", duration: 3500 });
       }
@@ -284,6 +388,23 @@ async function submitResearch() {
   }
   const task = await kitchenApi.researchRecipeTask({ topic: researchTopic.value.trim() });
   await pollTask(task.id);
+}
+
+async function quickResearchFromRec(title: string) {
+  researchTopic.value = title;
+  const task = await kitchenApi.researchRecipeTask({ topic: title });
+  await pollTask(task.id);
+}
+
+async function openLocalRecipe(id: number) {
+  uni.navigateTo({ url: `/pages/recipe-detail/index?id=${id}` });
+}
+
+async function addLocalToToday(id: number, title: string) {
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await kitchenApi.addMealPlan({ plan_date: today, meal_type: "dinner", recipe_id: id });
+  uni.showToast({ title: `已加入今日：${title}`, icon: "success" });
 }
 
 async function submitFridgePlan() {
@@ -330,8 +451,40 @@ async function submitSearch() {
 
 async function applyDraft() {
   if (!activeTask.value) return;
-  await kitchenApi.applyAgentTask(activeTask.value.id, "candidate");
+  const res = await kitchenApi.applyAgentTask(activeTask.value.id, "candidate");
   uni.showToast({ title: "已收入候选池！", icon: "success" });
   activeTask.value = null;
+  if (res.recipe_id) {
+    setTimeout(() => uni.navigateTo({ url: `/pages/recipe-detail/index?id=${res.recipe_id}` }), 450);
+  }
+}
+
+async function applyWeekPlan() {
+  if (!activeTask.value) return;
+  const res = await kitchenApi.applyAgentTask(activeTask.value.id);
+  uni.showToast({ title: `已写入 ${res.created_plans || 0} 道排期！`, icon: "success" });
+  activeTask.value = null;
+  setTimeout(() => uni.switchTab({ url: "/pages/menu/index" }), 500);
+}
+
+async function applyFridgePlan() {
+  if (!activeTask.value) return;
+  const res = await kitchenApi.applyAgentTask(activeTask.value.id);
+  uni.showToast({
+    title: `已加入 ${res.created_plans || 0} 道菜、${res.created_shopping || 0} 项补买`,
+    icon: "success",
+  });
+  activeTask.value = null;
+  setTimeout(() => uni.switchTab({ url: "/pages/menu/index" }), 500);
+}
+
+async function applyFeedbackMerge() {
+  if (!activeTask.value) return;
+  const res = await kitchenApi.applyAgentTask(activeTask.value.id, "house");
+  uni.showToast({ title: `已升级为私房 V${res.version}！`, icon: "success" });
+  activeTask.value = null;
+  if (res.recipe_id) {
+    setTimeout(() => uni.navigateTo({ url: `/pages/recipe-detail/index?id=${res.recipe_id}` }), 450);
+  }
 }
 </script>

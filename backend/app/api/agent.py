@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -12,7 +13,7 @@ from app.agent.harness import load_all_skills
 from app.agent.workflows import execute_agent_task
 from app.core.auth import require_ai_user, require_approved_user
 from app.core.database import AsyncSessionLocal, get_db
-from app.models.entities import AgentTask, CookingLog, Recipe, User
+from app.models.entities import AgentTask, CookingLog, MealPlan, Recipe, ShoppingItem, User
 from app.schemas.agent import (
     AgentTaskApplyRequest,
     AgentTaskOut,
@@ -25,6 +26,11 @@ from app.schemas.agent import (
     SkillInfoOut,
 )
 from app.services.recipe_service import fork_recipe_to_household
+from app.services.shopping_service import (
+    infer_ingredient_category,
+    is_staple_ingredient,
+    normalize_week_key,
+)
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -362,6 +368,162 @@ async def apply_agent_task(
             "recipe_id": recipe.id,
             "version": recipe.version,
             "changes_summary": draft.get("changes_summary", ""),
+        }
+
+    if task.task_type == "plan_week":
+        created_plans = 0
+        created_recipes = 0
+        servings = int(task.input_payload.get("diners") or 2)
+
+        for day_block in draft.get("days") or []:
+            raw_date = str(day_block.get("plan_date") or "").strip()
+            if not raw_date:
+                continue
+            try:
+                plan_dt = date.fromisoformat(raw_date)
+            except ValueError:
+                continue
+
+            for meal in day_block.get("meals") or []:
+                meal_type = str(meal.get("meal_type") or "dinner")
+                if meal_type not in ("breakfast", "lunch", "dinner"):
+                    meal_type = "dinner"
+                for dish in meal.get("dishes") or []:
+                    title = str(dish.get("title") or "").strip()
+                    if not title:
+                        continue
+                    rid = dish.get("recipe_id")
+                    recipe = None
+                    if rid is not None:
+                        rec_res = await db.execute(
+                            select(Recipe).where(
+                                Recipe.id == int(rid),
+                                or_(Recipe.household_id == user.household_id, Recipe.household_id.is_(None)),
+                            )
+                        )
+                        recipe = rec_res.scalar_one_or_none()
+                    if recipe is None:
+                        by_title = await db.execute(
+                            select(Recipe)
+                            .where(
+                                Recipe.title == title,
+                                or_(Recipe.household_id == user.household_id, Recipe.household_id.is_(None)),
+                            )
+                            .limit(1)
+                        )
+                        recipe = by_title.scalar_one_or_none()
+                    if recipe is None:
+                        recipe = Recipe(
+                            household_id=user.household_id,
+                            title=title[:128],
+                            stage="candidate",
+                            source_type="agent",
+                            category=str(dish.get("category") or "家常炒菜")[:32],
+                            summary=str(dish.get("reason") or "")[:512],
+                            key_points=[str(dish.get("reason"))] if dish.get("reason") else [],
+                            extra_meta={"agent_task_id": task.id, "stub_from_plan": True},
+                            created_by=user.id,
+                        )
+                        db.add(recipe)
+                        await db.flush()
+                        created_recipes += 1
+
+                    db.add(
+                        MealPlan(
+                            household_id=user.household_id,
+                            plan_date=plan_dt,
+                            meal_type=meal_type,
+                            recipe_id=recipe.id,
+                            servings=servings,
+                            status="planned",
+                            note=str(dish.get("reason") or "")[:256],
+                            added_by=user.id,
+                        )
+                    )
+                    created_plans += 1
+
+        await db.commit()
+        return {
+            "applied": True,
+            "created_plans": created_plans,
+            "created_recipes": created_recipes,
+        }
+
+    if task.task_type == "fridge_plan":
+        today_dt = date.today()
+        week_key = normalize_week_key(today_dt, today_dt)
+        created_plans = 0
+        created_shopping = 0
+
+        for dish in draft.get("dishes") or []:
+            title = str(dish.get("title") or "").strip()
+            if not title:
+                continue
+            rid = dish.get("matched_local_recipe_id")
+            recipe = None
+            if rid is not None:
+                rec_res = await db.execute(
+                    select(Recipe).where(
+                        Recipe.id == int(rid),
+                        or_(Recipe.household_id == user.household_id, Recipe.household_id.is_(None)),
+                    )
+                )
+                recipe = rec_res.scalar_one_or_none()
+            if recipe is None:
+                recipe = Recipe(
+                    household_id=user.household_id,
+                    title=title[:128],
+                    stage="candidate",
+                    source_type="agent",
+                    category=str(dish.get("category") or "家常炒菜")[:32],
+                    prep_minutes=int(dish.get("prep_minutes") or 20),
+                    summary=f"清冰箱消耗：{', '.join(dish.get('uses_fridge') or [])}"[:512],
+                    key_points=[str(dish.get("key_point"))] if dish.get("key_point") else [],
+                    extra_meta={"agent_task_id": task.id, "uses_fridge": dish.get("uses_fridge") or []},
+                    created_by=user.id,
+                )
+                db.add(recipe)
+                await db.flush()
+
+            db.add(
+                MealPlan(
+                    household_id=user.household_id,
+                    plan_date=today_dt,
+                    meal_type="dinner",
+                    recipe_id=recipe.id,
+                    servings=2,
+                    status="planned",
+                    note="清冰箱推荐",
+                    added_by=user.id,
+                )
+            )
+            created_plans += 1
+
+        for extra in draft.get("extra_shopping_list") or []:
+            name = str(extra.get("name") or "").strip()
+            if not name:
+                continue
+            staple = is_staple_ingredient(name, extra.get("is_staple"))
+            cat = infer_ingredient_category(name, extra.get("category"), staple=staple)
+            db.add(
+                ShoppingItem(
+                    household_id=user.household_id,
+                    week_key=week_key,
+                    ingredient_name=name[:128],
+                    amount_display=str(extra.get("amount") or "适量")[:128],
+                    category=cat,
+                    is_staple=staple,
+                    checked=False,
+                    source_recipes=["清冰箱补买"],
+                )
+            )
+            created_shopping += 1
+
+        await db.commit()
+        return {
+            "applied": True,
+            "created_plans": created_plans,
+            "created_shopping": created_shopping,
         }
 
     raise HTTPException(

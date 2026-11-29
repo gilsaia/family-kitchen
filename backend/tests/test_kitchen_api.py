@@ -462,7 +462,7 @@ async def test_kitchen_harness_skills_research_fridge_and_repair(test_client):
     assert blocked_task["status"] == "failed"
     assert "反爬" in blocked_task["error_message"] or "验证" in blocked_task["error_message"]
 
-    # 5. Fridge leftover reverse planning
+    # 5. Fridge leftover reverse planning + 1-click apply into meal plans & shopping list
     f_resp = await client.post(
         "/api/agent/fridge-plan",
         json={"ingredients": ["半颗大白菜", "五花肉 300g", "粉丝"], "include_pantry": False},
@@ -472,3 +472,19 @@ async def test_kitchen_harness_skills_research_fridge_and_repair(test_client):
     assert f_task["status"] == "succeeded"
     assert len(f_task["result_payload"]["dishes"]) >= 1
     assert f_task["result_payload"]["_harness_meta"]["skill"] == "fridge-leftover"
+
+    f_apply = (await client.post(f"/api/agent/tasks/{f_task['id']}/apply", json={})).json()
+    assert f_apply["applied"] is True
+    assert f_apply["created_plans"] >= 1
+    assert f_apply["created_shopping"] >= 1
+
+    # 6. Plan week + 1-click apply writes meal plans into DB
+    w_resp = await client.post(
+        "/api/agent/plan-week",
+        json={"start_date": "2026-12-01", "days": 2, "diners": 2},
+    )
+    w_task = (await client.get(f"/api/agent/tasks/{w_resp.json()['id']}")).json()
+    assert w_task["status"] == "succeeded"
+    w_apply = (await client.post(f"/api/agent/tasks/{w_task['id']}/apply", json={})).json()
+    assert w_apply["applied"] is True
+    assert w_apply["created_plans"] >= 1

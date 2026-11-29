@@ -187,9 +187,11 @@ export const kitchenApi = {
     apiRequest<AgentTask>({ path: "/api/agent/merge-feedback", method: "POST", data }),
   planWeekTask: (data: { start_date: string; days?: number; diners?: number; preferences?: string }) =>
     apiRequest<AgentTask>({ path: "/api/agent/plan-week", method: "POST", data }),
+  listAgentTasks: (limit = 8) =>
+    apiRequest<AgentTask[]>({ path: `/api/agent/tasks?limit=${limit}` }),
   getAgentTask: (taskId: string) => apiRequest<AgentTask>({ path: `/api/agent/tasks/${taskId}` }),
   applyAgentTask: (taskId: string, targetStage: "candidate" | "house" = "candidate") =>
-    apiRequest<{ applied: boolean; recipe_id: number; version: number }>({
+    apiRequest<Record<string, any>>({
       path: `/api/agent/tasks/${taskId}/apply`,
       method: "POST",
       data: { target_stage: targetStage },
