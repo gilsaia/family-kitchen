@@ -2,12 +2,12 @@
   <view class="page-wrap">
     <!-- Status & Quota Header -->
     <view
-      style="background: linear-gradient(135deg, #d95d39, #c48319); color: #fff; border-radius: 30rpx; padding: 28rpx 32rpx;"
+      style="background: linear-gradient(135deg, #d95d39, #c48319); color: #fff; border-radius: 30rpx; padding: 28rpx 32rpx; box-shadow: 0 10rpx 24rpx rgba(217, 93, 57, 0.2);"
     >
       <view style="display: flex; justify-content: space-between; align-items: center;">
         <view>
-          <view style="font-size: 32rpx; font-weight: 700;">✨ DeepSeek 厨房助手</view>
-          <view style="font-size: 24rpx; opacity: 0.92; margin-top: 6rpx;">
+          <view style="font-size: 34rpx; font-weight: 700;">✨ DeepSeek 厨房助手</view>
+          <view style="font-size: 24rpx; opacity: 0.92; margin-top: 8rpx;">
             {{
               userStore.canUseAi
                 ? `白名单已开通 · 本月已用 ${userStore.profile?.monthly_ai_used || 0} / ${userStore.profile?.monthly_ai_quota || 200} 次`
@@ -18,7 +18,7 @@
         <text
           style="background: rgba(255,255,255,0.22); padding: 8rpx 20rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 600;"
         >
-          Flash
+          DS Flash
         </text>
       </view>
     </view>
@@ -31,124 +31,208 @@
     </view>
 
     <template v-else>
-    <!-- Card 1: Deep Research Named Chef / Dish (Best for Chinese cooking) -->
-    <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
-      <view style="font-size: 30rpx; font-weight: 700;">🔎 名厨 / 菜名深度研究入库</view>
-      <view style="font-size: 22rpx; color: #7e7267;">
-        输入菜名或博主（如“王刚 回锅肉”），自动联网比对下厨房/知乎做法并输出家庭燃气灶版完整菜谱。
-      </view>
-      <input
-        v-model="researchTopic"
-        placeholder="例如：王刚 回锅肉 / 老饭骨 鱼香肉丝 少辣版"
-        style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
-      />
-      <view class="btn-primary" @tap="submitResearch">深度搜菜并生成菜谱</view>
-    </view>
-
-    <!-- Card 2: Fridge Leftover Reverse Planning -->
-    <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
-      <view style="font-size: 30rpx; font-weight: 700;">🧊 清冰箱剩菜反推菜单</view>
-      <input
-        v-model="fridgeInput"
-        placeholder="用逗号分隔剩菜，如：半颗白菜, 五花肉300g, 2个番茄, 粉丝"
-        style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
-      />
-      <view class="btn-soft" @tap="submitFridgePlan">反推零浪费菜单 + 补买清单</view>
-    </view>
-
-    <!-- Card 3: Parse Pasted Recipe Text or Open URL -->
-    <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
-      <view style="font-size: 30rpx; font-weight: 700;">📋 粘贴做法 / 开放链接整理</view>
-      <input
-        v-model="sourceUrl"
-        placeholder="可选：下厨房/知乎等开放链接（公众号建议直接粘贴文字）"
-        style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
-      />
-      <textarea
-        v-model="rawText"
-        placeholder="或直接粘贴做法文字、视频字幕、口述要点..."
-        style="width: 100%; height: 150rpx; background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx; box-sizing: border-box;"
-      />
-      <view class="btn-soft" @tap="submitParse">结构化整理菜谱</view>
-    </view>
-
-    <!-- Card 4: Tailored Search -->
-    <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
-      <view style="font-size: 30rpx; font-weight: 700;">🔍 按家庭口味定制搜菜</view>
-      <input
-        v-model="searchQuery"
-        placeholder="如：今晚少油、不辣、15分钟快手下饭炒菜"
-        style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
-      />
-      <view class="btn-soft" @tap="submitSearch">本地底库 + 联网定制推荐</view>
-    </view>
-
-    <!-- Running Status -->
-    <view v-if="polling" class="card" style="text-align: center;">
-      <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">⏳ Kitchen Harness 自主执行中...</view>
-      <view style="font-size: 24rpx; color: #7e7267; margin-top: 8rpx;">
-        正在调用 DeepSeek Flash 联网整理并校验结构完整度（约 5~18 秒）
-      </view>
-    </view>
-
-    <!-- Result: Parse / Research Recipe Draft -->
-    <view
-      v-if="activeTask?.status === 'succeeded' && (activeTask.task_type === 'parse_recipe' || activeTask.task_type === 'research_recipe')"
-      class="card"
-      style="display: flex; flex-direction: column; gap: 16rpx;"
-    >
-      <view style="font-size: 32rpx; font-weight: 700;">✨ {{ activeTask.result_payload?.title }}</view>
-      <view style="font-size: 24rpx; color: #7e7267;">
-        {{ activeTask.result_payload?.category }} · ⏱ {{ activeTask.result_payload?.prep_minutes }}分钟 ·
-        {{ (activeTask.result_payload?.ingredients || []).length }}种用料 ·
-        {{ (activeTask.result_payload?.steps || []).length }}步做法
-      </view>
-      <view class="keypoint-box" style="font-size: 24rpx;">
-        <view v-for="(kp, i) in activeTask.result_payload?.key_points || []" :key="i">💡 {{ kp }}</view>
-      </view>
-      <view class="btn-primary" style="background: #3e8e63;" @tap="applyDraft">确认收入候选池</view>
-    </view>
-
-    <!-- Result: Fridge Leftover Plan -->
-    <view
-      v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'fridge_plan'"
-      class="card"
-      style="display: flex; flex-direction: column; gap: 16rpx;"
-    >
-      <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">
-        🧊 {{ activeTask.result_payload?.leftover_summary }}
-      </view>
-      <view
-        v-for="(dish, idx) in activeTask.result_payload?.dishes || []"
-        :key="idx"
-        style="background: #faf7f2; padding: 18rpx; border-radius: 18rpx;"
-      >
-        <view style="font-weight: 700;">{{ dish.title }}（⏱ {{ dish.prep_minutes }}分钟）</view>
-        <view style="font-size: 22rpx; color: #3e8e63; margin-top: 6rpx;">
-          消耗剩菜：{{ (dish.uses_fridge || []).join("、") }}
+      <!-- Running Status -->
+      <view v-if="polling" class="card" style="text-align: center; border-color: #d95d39;">
+        <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">⏳ Kitchen Harness 自主执行中...</view>
+        <view style="font-size: 24rpx; color: #7e7267; margin-top: 8rpx;">
+          正在调用 DeepSeek Flash 联网整理并校验结构完整度（约 5~18 秒）
         </view>
-        <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">💡 {{ dish.key_point }}</view>
       </view>
-    </view>
 
-    <!-- Result: Search Recommendations -->
-    <view
-      v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'search_recipes'"
-      class="card"
-      style="display: flex; flex-direction: column; gap: 14rpx;"
-    >
-      <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">
-        ✨ {{ activeTask.result_payload?.summary }}
-      </view>
+      <!-- Active Result Preview (Placed Top When Ready!) -->
       <view
-        v-for="(rec, idx) in activeTask.result_payload?.recommendations || []"
-        :key="idx"
-        style="background: #faf7f2; padding: 18rpx; border-radius: 18rpx;"
+        v-if="activeTask?.status === 'succeeded' && (activeTask.task_type === 'parse_recipe' || activeTask.task_type === 'research_recipe')"
+        class="card"
+        style="display: flex; flex-direction: column; gap: 16rpx; border: 3rpx solid #d95d39;"
       >
-        <view style="font-weight: 700;">{{ rec.title }}</view>
-        <view style="font-size: 24rpx; color: #7e7267; margin-top: 6rpx;">{{ rec.reason }}</view>
+        <view style="display: flex; justify-content: space-between; align-items: center;">
+          <text class="badge-primary">✨ 完整菜谱草稿已就绪</text>
+          <text style="font-size: 22rpx; color: #7e7267;">⏱ {{ activeTask.result_payload?.prep_minutes }}分钟</text>
+        </view>
+        <view style="font-size: 34rpx; font-weight: 700;">{{ activeTask.result_payload?.title }}</view>
+        <view style="font-size: 24rpx; color: #7e7267;">
+          {{ activeTask.result_payload?.category }} ·
+          {{ (activeTask.result_payload?.ingredients || []).length }}种用料 ·
+          {{ (activeTask.result_payload?.steps || []).length }}步做法
+        </view>
+        <view class="keypoint-box" style="font-size: 24rpx;">
+          <view v-for="(kp, i) in activeTask.result_payload?.key_points || []" :key="i" style="margin-top: 4rpx;">
+            💡 {{ kp }}
+          </view>
+        </view>
+        <view class="btn-primary" style="background: #3e8e63;" @tap="applyDraft">✓ 确认收入候选池</view>
       </view>
-    </view>
+
+      <view
+        v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'fridge_plan'"
+        class="card"
+        style="display: flex; flex-direction: column; gap: 16rpx; border: 3rpx solid #3e8e63;"
+      >
+        <view style="font-size: 28rpx; font-weight: 700; color: #3e8e63;">
+          🧊 {{ activeTask.result_payload?.leftover_summary }}
+        </view>
+        <view
+          v-for="(dish, idx) in activeTask.result_payload?.dishes || []"
+          :key="idx"
+          style="background: #faf7f2; padding: 20rpx; border-radius: 18rpx;"
+        >
+          <view style="font-weight: 700; font-size: 28rpx;">{{ dish.title }}（⏱ {{ dish.prep_minutes }}分钟）</view>
+          <view style="font-size: 22rpx; color: #3e8e63; margin-top: 6rpx;">
+            消耗剩菜：{{ (dish.uses_fridge || []).join("、") }}
+          </view>
+          <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">💡 {{ dish.key_point }}</view>
+        </view>
+      </view>
+
+      <view
+        v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'search_recipes'"
+        class="card"
+        style="display: flex; flex-direction: column; gap: 14rpx; border: 3rpx solid #c48319;"
+      >
+        <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">
+          ✨ {{ activeTask.result_payload?.summary }}
+        </view>
+        <view
+          v-for="(rec, idx) in activeTask.result_payload?.recommendations || []"
+          :key="idx"
+          style="background: #faf7f2; padding: 20rpx; border-radius: 18rpx;"
+        >
+          <view style="font-weight: 700;">{{ rec.title }}</view>
+          <view style="font-size: 24rpx; color: #7e7267; margin-top: 6rpx;">{{ rec.reason }}</view>
+        </view>
+      </view>
+
+      <view
+        v-if="activeTask?.status === 'succeeded' && activeTask.task_type === 'plan_week'"
+        class="card"
+        style="display: flex; flex-direction: column; gap: 14rpx; border: 3rpx solid #d95d39;"
+      >
+        <view style="font-size: 28rpx; font-weight: 700; color: #d95d39;">
+          📅 {{ activeTask.result_payload?.planning_notes || "本周菜单规划完成" }}
+        </view>
+        <view
+          v-for="(day, idx) in activeTask.result_payload?.days || []"
+          :key="idx"
+          style="background: #faf7f2; padding: 18rpx; border-radius: 16rpx; font-size: 24rpx;"
+        >
+          <text style="font-weight: 700; color: #d95d39;">{{ day.plan_date }}：</text>
+          <text>{{ (day.meals || []).flatMap((m: any) => (m.dishes || []).map((d: any) => d.title)).join("、") }}</text>
+        </view>
+      </view>
+
+      <!-- Card 1: Deep Research Named Chef / Dish -->
+      <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
+        <view style="display: flex; align-items: center; gap: 18rpx;">
+          <view
+            style="width: 72rpx; height: 72rpx; border-radius: 20rpx; background: #fdeee8; display: flex; align-items: center; justify-content: center; font-size: 34rpx; flex-shrink: 0;"
+          >
+            🔎
+          </view>
+          <view>
+            <view style="font-size: 30rpx; font-weight: 700;">名厨 / 菜名深度研究入库</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">联网比对下厨房/知乎做法，输出家用燃气灶版</view>
+          </view>
+        </view>
+        <input
+          v-model="researchTopic"
+          placeholder="例如：王刚 回锅肉 / 老饭骨 鱼香肉丝 少辣版"
+          style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
+        />
+        <view class="btn-primary" @tap="submitResearch">深度搜菜并生成完整菜谱</view>
+      </view>
+
+      <!-- Card 2: Fridge Leftover Reverse Planning -->
+      <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
+        <view style="display: flex; align-items: center; gap: 18rpx;">
+          <view
+            style="width: 72rpx; height: 72rpx; border-radius: 20rpx; background: #eaf5ee; display: flex; align-items: center; justify-content: center; font-size: 34rpx; flex-shrink: 0;"
+          >
+            🧊
+          </view>
+          <view>
+            <view style="font-size: 30rpx; font-weight: 700;">清冰箱剩菜反推菜单</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">巧拆剩菜零浪费，只列最小补买清单</view>
+          </view>
+        </view>
+        <input
+          v-model="fridgeInput"
+          placeholder="用逗号分隔剩菜，如：半颗白菜, 五花肉300g, 2个番茄"
+          style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
+        />
+        <view class="btn-soft" style="background: #eaf5ee; color: #3e8e63;" @tap="submitFridgePlan">
+          反推零浪费菜单 + 补买清单
+        </view>
+      </view>
+
+      <!-- Card 3: Weekly Menu Planner -->
+      <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
+        <view style="display: flex; align-items: center; gap: 18rpx;">
+          <view
+            style="width: 72rpx; height: 72rpx; border-radius: 20rpx; background: #fdf5e2; display: flex; align-items: center; justify-content: center; font-size: 34rpx; flex-shrink: 0;"
+          >
+            📅
+          </view>
+          <view>
+            <view style="font-size: 30rpx; font-weight: 700;">一键统筹本周 5 天晚餐</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">荤素不重样、高食材复用、减少买菜浪费</view>
+          </view>
+        </view>
+        <input
+          v-model="weekPref"
+          placeholder="家庭偏好（如：2大1小不吃辣，每餐20分钟内）"
+          style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
+        />
+        <view class="btn-soft" style="background: #fdf5e2; color: #c48319;" @tap="submitPlanWeek">
+          生成 5 天晚餐规划
+        </view>
+      </view>
+
+      <!-- Card 4: Parse Pasted Recipe Text or Open URL -->
+      <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
+        <view style="display: flex; align-items: center; gap: 18rpx;">
+          <view
+            style="width: 72rpx; height: 72rpx; border-radius: 20rpx; background: #fdeee8; display: flex; align-items: center; justify-content: center; font-size: 34rpx; flex-shrink: 0;"
+          >
+            📋
+          </view>
+          <view>
+            <view style="font-size: 30rpx; font-weight: 700;">粘贴做法 / 开放链接整理</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">拆解克数、计时与防翻车要点（公众号建议贴正文）</view>
+          </view>
+        </view>
+        <input
+          v-model="sourceUrl"
+          placeholder="可选：下厨房 / 知乎等开放菜谱链接"
+          style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
+        />
+        <textarea
+          v-model="rawText"
+          placeholder="或直接粘贴做法文字、视频字幕、口述要点..."
+          style="width: 100%; height: 140rpx; background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx; box-sizing: border-box;"
+        />
+        <view class="btn-soft" @tap="submitParse">结构化整理菜谱</view>
+      </view>
+
+      <!-- Card 5: Tailored Search -->
+      <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
+        <view style="display: flex; align-items: center; gap: 18rpx;">
+          <view
+            style="width: 72rpx; height: 72rpx; border-radius: 20rpx; background: #fdf5e2; display: flex; align-items: center; justify-content: center; font-size: 34rpx; flex-shrink: 0;"
+          >
+            🔍
+          </view>
+          <view>
+            <view style="font-size: 30rpx; font-weight: 700;">按家庭口味定制搜菜</view>
+            <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">本地 668 道底库 + 联网混合推荐</view>
+          </view>
+        </view>
+        <input
+          v-model="searchQuery"
+          placeholder="如：今晚少油、不辣、15分钟快手下饭炒菜"
+          style="background: #faf7f2; border: 2rpx solid #efe7dc; border-radius: 18rpx; padding: 18rpx;"
+        />
+        <view class="btn-soft" @tap="submitSearch">本地底库 + 联网推荐</view>
+      </view>
     </template>
   </view>
 </template>
@@ -162,6 +246,7 @@ import { useUserStore } from "@/stores/user";
 const userStore = useUserStore();
 const researchTopic = ref("");
 const fridgeInput = ref("");
+const weekPref = ref("");
 const sourceUrl = ref("");
 const rawText = ref("");
 const searchQuery = ref("");
@@ -175,6 +260,7 @@ onShow(() => {
 async function pollTask(taskId: string) {
   polling.value = true;
   activeTask.value = null;
+  uni.pageScrollTo({ scrollTop: 0, duration: 200 });
   for (let i = 0; i < 45; i++) {
     await new Promise((r) => setTimeout(r, 1500));
     const task = await kitchenApi.getAgentTask(taskId);
@@ -206,6 +292,18 @@ async function submitFridgePlan() {
     .map((s) => s.trim())
     .filter(Boolean);
   const task = await kitchenApi.fridgePlanTask({ ingredients: items, include_pantry: true });
+  await pollTask(task.id);
+}
+
+async function submitPlanWeek() {
+  const d = new Date();
+  const start = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const task = await kitchenApi.planWeekTask({
+    start_date: start,
+    days: 5,
+    diners: 3,
+    preferences: weekPref.value.trim() || "家常中式炒菜为主，荤素均衡，每餐25分钟内",
+  });
   await pollTask(task.id);
 }
 

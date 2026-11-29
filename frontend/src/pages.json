@@ -69,23 +69,33 @@
     "list": [
       {
         "pagePath": "pages/menu/index",
-        "text": "菜单"
+        "text": "菜单",
+        "iconPath": "static/tabbar/menu.png",
+        "selectedIconPath": "static/tabbar/menu-active.png"
       },
       {
         "pagePath": "pages/recipes/index",
-        "text": "菜谱"
+        "text": "菜谱",
+        "iconPath": "static/tabbar/recipes.png",
+        "selectedIconPath": "static/tabbar/recipes-active.png"
       },
       {
         "pagePath": "pages/ai/index",
-        "text": "✨ AI"
+        "text": "AI助手",
+        "iconPath": "static/tabbar/ai.png",
+        "selectedIconPath": "static/tabbar/ai-active.png"
       },
       {
         "pagePath": "pages/shopping/index",
-        "text": "买菜"
+        "text": "买菜",
+        "iconPath": "static/tabbar/shopping.png",
+        "selectedIconPath": "static/tabbar/shopping-active.png"
       },
       {
         "pagePath": "pages/profile/index",
-        "text": "家庭"
+        "text": "家庭",
+        "iconPath": "static/tabbar/profile.png",
+        "selectedIconPath": "static/tabbar/profile-active.png"
       }
     ]
   }

@@ -51,7 +51,9 @@ def is_staple_ingredient(name: str, explicit_flag: bool | None = None) -> bool:
     cleaned = name.strip()
     if cleaned in STAPLE_KEYWORDS:
         return True
-    return any(cleaned.endswith(k) and len(cleaned) <= len(k) + 2 for k in ("食用油", "生抽", "老抽", "料酒", "蚝油", "淀粉", "胡椒粉"))
+    if any(k in cleaned for k in ("酱油", "生抽", "老抽", "料酒", "蚝油", "食用油", "植物油", "淀粉", "胡椒粉", "白砂糖")):
+        return True
+    return False
 
 
 def infer_ingredient_category(name: str, explicit_category: str | None = None, staple: bool = False) -> str:

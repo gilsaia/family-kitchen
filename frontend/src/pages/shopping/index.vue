@@ -69,26 +69,36 @@
       <view
         v-for="item in items"
         :key="item.id"
-        style="display: flex; justify-content: space-between; align-items: center; padding: 14rpx 12rpx; border-radius: 16rpx; gap: 14rpx;"
+        style="display: flex; justify-content: space-between; align-items: center; padding: 14rpx 12rpx; border-radius: 18rpx; gap: 16rpx;"
         :style="{ background: item.checked ? '#faf7f2' : 'transparent' }"
         @tap="toggleItem(item)"
       >
+        <!-- Crisp Circular Checkbox -->
+        <view
+          style="width: 40rpx; height: 40rpx; border-radius: 999rpx; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 24rpx; font-weight: 700;"
+          :style="item.checked ? 'background:#3e8e63;color:#fff;border:2rpx solid #3e8e63;' : 'background:#fff;border:3rpx solid #c4b8aa;'"
+        >
+          {{ item.checked ? "✓" : "" }}
+        </view>
         <view style="flex: 1; min-width: 0;">
           <view
             style="font-size: 28rpx; font-weight: 600;"
             :style="{ textDecoration: item.checked ? 'line-through' : 'none', opacity: item.checked ? 0.5 : 1 }"
           >
-            {{ item.checked ? "✓ " : "○ " }}{{ item.ingredient_name }}
+            {{ item.ingredient_name }}
           </view>
           <view style="font-size: 22rpx; color: #7e7267; margin-top: 4rpx;">
             {{ item.source_recipes.join("、") }}
           </view>
         </view>
-        <text style="font-size: 26rpx; font-weight: 600; color: #d95d39; flex-shrink: 0;">
+        <text
+          style="font-size: 26rpx; font-weight: 600; color: #d95d39; flex-shrink: 0;"
+          :style="{ opacity: item.checked ? 0.4 : 1 }"
+        >
           {{ item.amount_display }}
         </text>
         <text
-          style="font-size: 22rpx; color: #7e7267; padding: 8rpx 10rpx; flex-shrink: 0;"
+          style="font-size: 22rpx; color: #7e7267; padding: 8rpx 12rpx; border-radius: 10rpx; background: #faf7f2; flex-shrink: 0;"
           @tap.stop="removeItem(item.id)"
         >
           删

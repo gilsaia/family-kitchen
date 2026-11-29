@@ -7,6 +7,14 @@
       </text>
     </view>
 
+    <!-- Visual Step Progress Bar -->
+    <view style="height: 12rpx; border-radius: 999rpx; background: #efe7dc; overflow: hidden;">
+      <view
+        style="height: 100%; border-radius: 999rpx; background: #d95d39; transition: width 0.25s;"
+        :style="{ width: `${((stepIndex + 1) / recipe.steps.length) * 100}%` }"
+      ></view>
+    </view>
+
     <!-- Big Step Card -->
     <view class="card" style="padding: 40rpx 32rpx; display: flex; flex-direction: column; gap: 24rpx;">
       <view style="font-size: 26rpx; font-weight: 600; color: #d95d39;">{{ recipe.title }}</view>
