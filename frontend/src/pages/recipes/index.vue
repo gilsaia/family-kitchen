@@ -112,6 +112,6 @@ function openDetail(id: number) {
   uni.navigateTo({ url: `/pages/recipe-detail/index?id=${id}` });
 }
 function openAi() {
-  uni.navigateTo({ url: "/pages/ai/index" });
+  uni.switchTab({ url: "/pages/ai/index" });
 }
 </script>

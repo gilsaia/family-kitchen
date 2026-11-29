@@ -171,6 +171,8 @@ export const kitchenApi = {
     apiRequest<ShoppingItem>({ path: "/api/shopping/items", method: "POST", data }),
   toggleShoppingItem: (id: number, checked: boolean) =>
     apiRequest<ShoppingItem>({ path: `/api/shopping/items/${id}`, method: "PATCH", data: { checked } }),
+  deleteShoppingItem: (id: number) =>
+    apiRequest<void>({ path: `/api/shopping/items/${id}`, method: "DELETE" }),
 
   // DeepSeek Agent (Skill-driven Kitchen Harness)
   parseRecipeTask: (data: { raw_text?: string; source_url?: string; user_notes?: string }) =>

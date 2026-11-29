@@ -76,6 +76,10 @@
         "text": "菜谱"
       },
       {
+        "pagePath": "pages/ai/index",
+        "text": "✨ AI"
+      },
+      {
         "pagePath": "pages/shopping/index",
         "text": "买菜"
       },

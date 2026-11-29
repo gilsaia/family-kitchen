@@ -1,5 +1,36 @@
 <template>
   <view class="page-wrap">
+    <!-- Status & Quota Header -->
+    <view
+      style="background: linear-gradient(135deg, #d95d39, #c48319); color: #fff; border-radius: 30rpx; padding: 28rpx 32rpx;"
+    >
+      <view style="display: flex; justify-content: space-between; align-items: center;">
+        <view>
+          <view style="font-size: 32rpx; font-weight: 700;">✨ DeepSeek 厨房助手</view>
+          <view style="font-size: 24rpx; opacity: 0.92; margin-top: 6rpx;">
+            {{
+              userStore.canUseAi
+                ? `白名单已开通 · 本月已用 ${userStore.profile?.monthly_ai_used || 0} / ${userStore.profile?.monthly_ai_quota || 200} 次`
+                : "当前账号尚未开通 AI 白名单，请联系家庭管理员开启"
+            }}
+          </view>
+        </view>
+        <text
+          style="background: rgba(255,255,255,0.22); padding: 8rpx 20rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 600;"
+        >
+          Flash
+        </text>
+      </view>
+    </view>
+
+    <view v-if="!userStore.canUseAi" class="card" style="text-align: center; padding: 48rpx 32rpx;">
+      <view style="font-size: 30rpx; font-weight: 700;">暂未开通 AI 助手权限</view>
+      <view style="font-size: 24rpx; color: #7e7267; margin-top: 12rpx;">
+        为控制家庭 API 额度，仅白名单成员可用。请管理员在「家庭」Tab 开启你的 AI 开关。
+      </view>
+    </view>
+
+    <template v-else>
     <!-- Card 1: Deep Research Named Chef / Dish (Best for Chinese cooking) -->
     <view class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
       <view style="font-size: 30rpx; font-weight: 700;">🔎 名厨 / 菜名深度研究入库</view>
@@ -118,13 +149,17 @@
         <view style="font-size: 24rpx; color: #7e7267; margin-top: 6rpx;">{{ rec.reason }}</view>
       </view>
     </view>
+    </template>
   </view>
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { onShow } from "@dcloudio/uni-app";
 import { kitchenApi, type AgentTask } from "@/api/kitchen";
+import { useUserStore } from "@/stores/user";
 
+const userStore = useUserStore();
 const researchTopic = ref("");
 const fridgeInput = ref("");
 const sourceUrl = ref("");
@@ -132,6 +167,10 @@ const rawText = ref("");
 const searchQuery = ref("");
 const polling = ref(false);
 const activeTask = ref<AgentTask | null>(null);
+
+onShow(() => {
+  userStore.ensureAuthenticated();
+});
 
 async function pollTask(taskId: string) {
   polling.value = true;

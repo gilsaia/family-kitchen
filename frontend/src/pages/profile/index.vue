@@ -146,6 +146,6 @@ async function toggleAi(m: UserProfile) {
 }
 
 function openAi() {
-  uni.navigateTo({ url: "/pages/ai/index" });
+  uni.switchTab({ url: "/pages/ai/index" });
 }
 </script>
