@@ -18,14 +18,15 @@
 | `APP_ENV` | 运行环境 | `prod` |
 | `APP_DEBUG` | 关闭调试 | `false` |
 | `ALLOW_DEV_OPENID_FALLBACK` | **生产务必关闭**，强制走微信 `x-wx-openid` | `false` |
+| `APP_SECRET_KEY` | 主加密密钥（Fernet 加密家庭 BYOK API Key，可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成） | `随机32+位密钥` |
 | `DATABASE_URL` | 腾讯云 PostgreSQL 内网连接串 | `postgresql+asyncpg://user:pass@10.x.x.x:5432/family_kitchen` |
-| `ADMIN_OPENIDS` | 管理员微信 `openid`（逗号分隔） | `oXXXX_your_openid` |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key | `sk-xxxx` |
+| `ADMIN_OPENIDS` | 管理员微信 `openid`（逗号分隔；首次手机打开体验版可在待审批页一键复制） | `oXXXX_your_openid` |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，也可上线后在「家庭」页加密写入） | `sk-xxxx` |
 | `DEEPSEEK_CHAT_MODEL` | 主力结构化与复盘模型 | `deepseek-flash` |
 | `DEEPSEEK_WEB_MODEL` | 原生联网搜索/读链接模型 | `deepseek-flash` |
 | `DEEPSEEK_REASONER_MODEL` | 周菜单规划模型（默认与主力一致） | `deepseek-flash` |
 
-> 容器启动命令会自动执行 `alembic upgrade head`，平滑完成建表与后续迁移。
+> 容器启动命令会自动执行 `/app/.venv/bin/alembic upgrade head`，平滑完成建表与后续迁移。使用微信云托管时由网关自动注入 `x-wx-openid`，**无需**生成小程序 `AppSecret`，也**无需**备案或配置传统服务器域名。
 
 ---
 

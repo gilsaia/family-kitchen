@@ -25,6 +25,24 @@
     </view>
 
     <view class="btn-primary" @tap="checkApproval">刷新审批状态</view>
+
+    <view
+      v-if="userStore.profile?.openid"
+      class="card"
+      style="margin-top: 24rpx; display: flex; flex-direction: column; gap: 12rpx;"
+    >
+      <view style="font-size: 24rpx; color: #7e7267;">
+        微信身份标识（首次部署配置管理员 ADMIN_OPENIDS 时使用）
+      </view>
+      <view
+        style="font-size: 24rpx; font-family: monospace; background: #faf7f2; padding: 16rpx; border-radius: 14rpx; word-break: break-all; color: #3d352e;"
+      >
+        {{ userStore.profile.openid }}
+      </view>
+      <view class="btn-soft" style="font-size: 24rpx; padding: 14rpx 20rpx;" @tap="copyOpenId">
+        复制我的 OpenID
+      </view>
+    </view>
   </view>
 </template>
 
@@ -67,5 +85,14 @@ async function checkApproval() {
   } else {
     uni.showToast({ title: "暂未通过，请稍后再试", icon: "none" });
   }
+}
+
+function copyOpenId() {
+  const openid = userStore.profile?.openid;
+  if (!openid) return;
+  uni.setClipboardData({
+    data: openid,
+    success: () => uni.showToast({ title: "已复制 OpenID", icon: "success" }),
+  });
 }
 </script>
