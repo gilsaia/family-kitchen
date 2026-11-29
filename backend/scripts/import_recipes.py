@@ -46,10 +46,13 @@ FOLDER_CATEGORY_MAP = {
     "凉拌": "凉拌菜",
     "卤菜": "卤味",
     "炸品": "炸物",
+    "烤类": "烧烤",
+    "早餐": "早餐",
     "烫菜": "快手烫菜",
     "煮锅": "锅仔汤品",
     "砂锅菜": "砂锅菜",
     "配料": "酱料",
+    "饮品": "饮品",
 }
 
 SKIP_FILENAMES = {"readme.md", "template.md", "summary.md", "index.md", "changelog.md"}
@@ -61,6 +64,13 @@ BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+[.、)])\s+(.*)$")
 AMOUNT_SPLIT_RE = re.compile(
     r"^(?P<name>[^:：\d（(]+?)\s*(?:[:：\s]+(?P<amount>\d+(?:\.\d+)?(?:\s*[-~～]\s*\d+(?:\.\d+)?)?\s*[a-zA-Z\u4e00-\u9fa5/%]*|适量|少许|半[个根勺碗块片]|一[个根勺碗块片把盒袋]|[几数][个根片瓣段])?)?(?:\s*[（(](?P<note>[^）)]+)[）)])?$"
 )
+
+
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+def strip_md_links(text: str) -> str:
+    return MD_LINK_RE.sub(r"\1", text).strip()
 
 
 def extract_timer_seconds(text: str) -> int:
@@ -78,7 +88,7 @@ def extract_timer_seconds(text: str) -> int:
 
 
 def parse_ingredient_line(raw: str) -> dict | None:
-    line = re.sub(r"[`*_]", "", raw).strip()
+    line = strip_md_links(re.sub(r"[`*_]", "", raw)).strip()
     if not line or len(line) > 80:
         return None
     # Skip non-ingredient tool mentions
@@ -134,10 +144,10 @@ def parse_markdown_recipe(
         pass
 
     lines = text.splitlines()
-    title = md_path.stem
+    title = strip_md_links(md_path.stem)
     for ln in lines[:10]:
         if ln.startswith("# "):
-            raw_t = ln[2:].strip()
+            raw_t = strip_md_links(ln[2:].strip())
             raw_t = re.sub(r"的做法$", "", raw_t).strip()
             if raw_t:
                 title = raw_t
@@ -191,7 +201,7 @@ def parse_markdown_recipe(
                 bm = BULLET_RE.match(ln)
                 content = bm.group(1).strip() if bm else ln.strip()
                 content = re.sub(r"^\d+[.、)]\s*", "", content).strip()
-                content = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", content).strip()
+                content = strip_md_links(re.sub(r"!\[[^\]]*\]\([^)]+\)", "", content)).strip()
                 if not content or content.startswith(">") or content.startswith("#"):
                     continue
                 if len(content) < 4:

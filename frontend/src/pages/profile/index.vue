@@ -26,7 +26,7 @@
       <view style="display: flex; justify-content: space-between; align-items: center;">
         <view style="font-size: 28rpx; font-weight: 700;">🔑 本家庭 DeepSeek 密钥（加密存储）</view>
         <text :class="aiCfg?.has_api_key ? 'badge-green' : 'badge-amber'">
-          {{ aiCfg?.has_api_key ? aiCfg.key_hint : "未配置" }}
+          {{ aiCfg === null ? "读取中..." : aiCfg.has_api_key ? aiCfg.key_hint : "未配置" }}
         </text>
       </view>
       <view style="font-size: 22rpx; color: #7e7267;">

@@ -92,6 +92,8 @@ async def random_pick_recipes(
         stmt = stmt.where(Recipe.stage.in_(prefer_stages))
     if categories:
         stmt = stmt.where(Recipe.category.in_(categories))
+    else:
+        stmt = stmt.where(Recipe.category.not_in(["饮品", "酱料", "甜品"]))
     if excluded:
         stmt = stmt.where(Recipe.id.not_in(excluded))
 

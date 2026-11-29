@@ -73,11 +73,16 @@
         <view class="btn-soft" @tap.stop="openCookMode(item.recipe.id)">做这道</view>
       </view>
       <view
-        v-if="item.recipe.key_points?.length"
         style="margin-top: 20rpx; padding-top: 16rpx; border-top: 2rpx solid #efe7dc; display: flex; justify-content: space-between; align-items: center;"
       >
-        <text style="font-size: 24rpx; color: #c48319; flex: 1; padding-right: 16rpx;">
+        <text
+          v-if="item.recipe.key_points?.length"
+          style="font-size: 24rpx; color: #c48319; flex: 1; padding-right: 16rpx;"
+        >
           💡 {{ item.recipe.key_points[0] }}
+        </text>
+        <text v-else style="font-size: 24rpx; color: #7e7267; flex: 1; padding-right: 16rpx;">
+          点击查看完整用料与步骤
         </text>
         <text style="font-size: 24rpx; color: #7e7267;" @tap.stop="removePlan(item.id)">移出</text>
       </view>
