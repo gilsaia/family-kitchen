@@ -118,6 +118,7 @@ class DeepSeekClient:
         user_prompt: str,
         enable_search: bool = True,
         enable_read_url: bool = True,
+        enable_thinking: bool = False,
     ) -> tuple[dict[str, Any], int]:
         """Call DeepSeek Anthropic-compatible Messages API with native server-side web tools."""
         self._ensure_key()
@@ -140,6 +141,8 @@ class DeepSeekClient:
             "tools": tools,
             "messages": [{"role": "user", "content": user_prompt}],
         }
+        if enable_thinking:
+            payload["thinking"] = {"type": "enabled"}
 
         try:
             async with httpx.AsyncClient(timeout=90.0) as http:

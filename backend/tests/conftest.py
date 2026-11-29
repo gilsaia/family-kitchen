@@ -23,6 +23,8 @@ class FakeDeepSeekClient:
 
     async def fetch_url_markdown(self, url: str) -> str:
         self.calls.append({"method": "fetch_url_markdown", "url": url})
+        if "mp.weixin.qq.com" in url:
+            return "环境异常\n当前环境异常，完成验证后即可继续访问。\n去验证"
         return "# 小炒黄牛肉\n食材：牛吊龙 300g、小米辣 4个、生抽 1勺\n步骤：大火爆炒 20 秒出锅。"
 
     async def chat_json(
@@ -33,7 +35,28 @@ class FakeDeepSeekClient:
         temperature: float = 0.2,
     ) -> tuple[dict[str, Any], int]:
         self.calls.append({"method": "chat_json", "use_reasoner": use_reasoner, "prompt": user_prompt})
-        if "结构化助手" in system_prompt:
+        if "零浪费" in system_prompt:
+            return (
+                {
+                    "leftover_summary": "把半颗白菜拆成叶炖粉丝、帮炒五花肉，零浪费",
+                    "dishes": [
+                        {
+                            "title": "五花肉白菜炖粉丝",
+                            "matched_local_recipe_id": None,
+                            "category": "炖煮菜",
+                            "prep_minutes": 25,
+                            "uses_fridge": ["五花肉 150g", "白菜叶", "粉丝 1把"],
+                            "need_to_buy": ["生姜 3片"],
+                            "key_point": "五花肉先煸出油再下白菜叶",
+                        }
+                    ],
+                    "extra_shopping_list": [
+                        {"name": "生姜", "amount": "1小块", "category": "蔬菜", "is_staple": False}
+                    ],
+                },
+                310,
+            )
+        if "菜谱结构化助手" in system_prompt or "研究专家" in system_prompt:
             return (
                 {
                     "title": "小炒黄牛肉",
@@ -54,6 +77,7 @@ class FakeDeepSeekClient:
                     ],
                     "key_points": ["牛肉逆纹切才不塞牙", "全程猛火 20 秒防炒老"],
                     "family_notes": "少放小米辣",
+                    "sources": [{"title": "王刚回锅肉参考", "site": "下厨房", "url": "https://xiachufang.com/recipe/1"}],
                 },
                 320,
             )
@@ -75,10 +99,11 @@ class FakeDeepSeekClient:
                 },
                 280,
             )
-        if "一周菜单" in system_prompt:
+        if "一周膳食" in system_prompt:
             return (
                 {
                     "planning_notes": "荤素搭配，青椒复用两顿减少浪费",
+                    "reuse_highlights": ["葱姜蒜一次备齐"],
                     "days": [
                         {
                             "plan_date": "2026-12-01",
@@ -92,10 +117,19 @@ class FakeDeepSeekClient:
                             ],
                         }
                     ],
+                    "shopping_preview": {"肉禽蛋": ["猪里脊 250g"], "蔬菜": ["青椒 3根"]},
                 },
                 410,
             )
-        return ({"summary": "本地推荐", "recommendations": []}, 150)
+        return (
+            {
+                "summary": "本地推荐",
+                "recommendations": [
+                    {"title": "番茄炒蛋", "reason": "10分钟快手", "category": "家常炒菜", "prep_minutes": 10}
+                ],
+            },
+            150,
+        )
 
     async def web_tools_json(
         self,
@@ -103,14 +137,44 @@ class FakeDeepSeekClient:
         user_prompt: str,
         enable_search: bool = True,
         enable_read_url: bool = True,
+        enable_thinking: bool = False,
     ) -> tuple[dict[str, Any], int]:
         self.calls.append(
             {
                 "method": "web_tools_json",
                 "enable_search": enable_search,
                 "enable_read_url": enable_read_url,
+                "enable_thinking": enable_thinking,
             }
         )
+        if "研究专家" in system_prompt:
+            # Simulate an intentionally incomplete first output when testing auto-repair
+            if "TRIGGER_REPAIR" in user_prompt:
+                return ({"title": "回锅肉", "ingredients": [], "steps": [], "key_points": []}, 100)
+            return (
+                {
+                    "title": "回锅肉（王刚家用版）",
+                    "category": "荤菜",
+                    "cuisine": "川菜",
+                    "prep_minutes": 30,
+                    "difficulty": "中等",
+                    "summary": "肥而不腻、灯盏窝明显",
+                    "tags": ["川菜", "下饭"],
+                    "ingredients": [
+                        {"name": "二刀肉", "amount": "400", "unit": "g", "category": "肉禽蛋", "is_staple": False},
+                        {"name": "蒜苗", "amount": "3", "unit": "根", "category": "蔬菜", "is_staple": False},
+                        {"name": "郫县豆瓣酱", "amount": "15", "unit": "g", "category": "基础调料", "is_staple": True},
+                    ],
+                    "steps": [
+                        {"order": 1, "title": "烙皮煮肉", "detail": "干锅烙皮后煮18分钟至八九成熟", "timer_sec": 1080},
+                        {"order": 2, "title": "煸炒出灯盏窝", "detail": "切薄片小火煸出猪油卷曲后下豆瓣酱与蒜苗", "timer_sec": 120},
+                    ],
+                    "key_points": ["煮到八九成熟最容易出灯盏窝", "豆瓣酱提前剁细小火炒香"],
+                    "family_notes": "普通燃气灶适用",
+                    "sources": [{"title": "回锅肉（王刚版）", "site": "下厨房", "url": "https://xiachufang.com/recipe/103889725/"}],
+                },
+                520,
+            )
         return (
             {
                 "summary": "结合本地库与 DeepSeek 原生联网搜索，推荐 2 道少油快手炒菜",

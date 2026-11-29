@@ -9,89 +9,27 @@ from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deepseek_client import DeepSeekClient
+from app.agent.harness import (
+    FridgePlanContract,
+    KitchenHarness,
+    MergeFeedbackContract,
+    SearchRecipesContract,
+    StructuredRecipeContract,
+    WeeklyMenuContract,
+    detect_blocked_page,
+)
 from app.core.config import get_settings
 from app.core.crypto import decrypt_secret
-from app.models.entities import AgentTask, CookingLog, HouseholdAIConfig, Recipe
+from app.models.entities import (
+    AgentTask,
+    CookingLog,
+    HouseholdAIConfig,
+    PantryItem,
+    Recipe,
+)
 from app.services.shopping_service import infer_ingredient_category, is_staple_ingredient
 
 logger = logging.getLogger(__name__)
-
-PARSE_RECIPE_SYSTEM = """你是专业的中式家庭厨房菜谱结构化助手。
-请把用户提供的零散做法、字幕、网页内容整理为标准、可执行、适合家庭做饭的 JSON 对象，严禁输出 JSON 以外的解释文字。
-JSON 格式严格如下：
-{
-  "title": "菜名（简洁明确）",
-  "category": "家常炒菜 | 荤菜 | 素菜 | 汤羹 | 水产 | 主食 | 凉拌菜 | 早餐",
-  "cuisine": "中式家常 / 川菜 / 湘菜 / 粤菜 等",
-  "prep_minutes": 20,
-  "difficulty": "简单 | 中等 | 进阶",
-  "summary": "一句话风味与口感简介",
-  "tags": ["下饭", "快手"],
-  "ingredients": [
-    {"name": "猪里脊肉", "amount": "250", "unit": "g", "category": "肉禽蛋", "is_staple": false, "group": "主料", "note": "横纹切丝"}
-  ],
-  "steps": [
-    {"order": 1, "title": "切丝上浆", "detail": "具体操作说明", "timer_sec": 600}
-  ],
-  "key_points": ["火候、油温、下料顺序或防翻车关键点"],
-  "family_notes": "若有用户特殊忌口或备注写在这里，否则空字符串"
-}
-要求：
-1. 油、盐、生抽、老抽、料酒、蚝油、淀粉、白糖、花椒、胡椒粉等常备基础调料将 is_staple 设为 true。
-2. 步骤里出现明确腌制/炖煮/焖/炒制时间时换算为秒填入 timer_sec，否则为 0。
-3. key_points 提炼 2~5 条最影响成败的实用要点。"""
-
-SEARCH_RECIPES_SYSTEM = """你是家庭中式厨房选菜顾问。请结合提供的「家中已有菜谱候选」以及联网搜索结果（如已启用），按用户需求推荐最合适的 3~5 道菜。
-严禁输出 JSON 以外的文字，严格按以下 JSON 格式返回：
-{
-  "summary": "一句话推荐思路",
-  "recommendations": [
-    {
-      "title": "菜名",
-      "matched_local_recipe_id": null,
-      "category": "家常炒菜",
-      "prep_minutes": 15,
-      "reason": "推荐理由（贴合用户口味/耗时/少油等要求）",
-      "source_url": null,
-      "key_points": ["核心做法亮点1", "核心做法亮点2"]
-    }
-  ]
-}
-如果推荐的菜已在本地菜谱列表中，请把对应的 id 填入 matched_local_recipe_id。"""
-
-MERGE_FEEDBACK_SYSTEM = """你是家庭私房菜谱版本迭代助手。
-用户刚刚按已有菜谱实际做了一次菜，并写下了复盘反馈。请把反馈自然、精准地融合进菜谱的食材配比、步骤细节、火候关键点和 family_notes 中，保留原有正确步骤。
-严禁输出 JSON 以外的文字，严格返回如下 JSON：
-{
-  "changes_summary": "一句话总结本次为家庭版调整了哪些关键点",
-  "ingredients": [...],
-  "steps": [...],
-  "key_points": [...],
-  "family_notes": "更新后的家庭专属备注"
-}"""
-
-PLAN_WEEK_SYSTEM = """你是家庭一周菜单营养与买菜统筹顾问。
-请结合家庭候选/私房菜谱与偏好，合理安排多日菜单：
-1. 尽量做到每餐荤素搭配、口味不单调；
-2. 尽量提高食材复用率（减少买菜浪费）；
-3. 优先选用已提供的菜谱（填入 recipe_id），若确实不够可补充少量常见家常菜（recipe_id 为 null）。
-严禁输出 JSON 以外的文字，严格返回如下 JSON：
-{
-  "planning_notes": "本周搭配思路与食材复用亮点",
-  "days": [
-    {
-      "plan_date": "YYYY-MM-DD",
-      "meals": [
-        {
-          "meal_type": "dinner",
-          "dishes": [
-            {"recipe_id": 1, "title": "青椒肉丝", "category": "家常炒菜", "reason": "快手下饭"}
-          ]
-        }
-      ]
-    }
-  ]
-}"""
 
 
 def _normalize_parsed_recipe(raw: dict[str, Any], source_url: str | None = None) -> dict[str, Any]:
@@ -132,42 +70,54 @@ def _normalize_parsed_recipe(raw: dict[str, Any], source_url: str | None = None)
             }
         )
 
-    return {
+    normalized: dict[str, Any] = {
         "title": str(raw.get("title") or "未命名菜谱").strip()[:128],
         "category": str(raw.get("category") or "家常炒菜").strip()[:32],
         "cuisine": str(raw.get("cuisine") or "中式家常").strip()[:32],
         "prep_minutes": max(1, min(600, int(raw.get("prep_minutes") or 20))),
         "difficulty": str(raw.get("difficulty") or "简单").strip()[:16],
         "summary": str(raw.get("summary") or "").strip()[:512],
-        "source_url": source_url,
+        "source_url": source_url or raw.get("source_url"),
         "tags": [str(t).strip() for t in (raw.get("tags") or []) if str(t).strip()][:10],
         "ingredients": ingredients,
         "steps": steps,
         "key_points": [str(k).strip() for k in (raw.get("key_points") or []) if str(k).strip()][:8],
         "family_notes": str(raw.get("family_notes") or "").strip(),
     }
+    if raw.get("sources"):
+        normalized["sources"] = raw["sources"]
+    if raw.get("_harness_meta"):
+        normalized["_harness_meta"] = raw["_harness_meta"]
+    return normalized
 
 
 async def run_parse_recipe_workflow(
     client: DeepSeekClient,
     payload: dict[str, Any],
 ) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
     raw_text = (payload.get("raw_text") or "").strip()
     source_url = (payload.get("source_url") or "").strip() or None
     user_notes = (payload.get("user_notes") or "").strip()
 
     if source_url and not raw_text:
-        # Try DeepSeek native Fetch API first; if unavailable, ask native web_tools_json to read_url directly
         try:
-            raw_text = await client.fetch_url_markdown(source_url)
+            fetched = await client.fetch_url_markdown(source_url)
+            blocked_reason = detect_blocked_page(fetched, source_url)
+            if blocked_reason:
+                raise ValueError(blocked_reason)
+            raw_text = fetched
+        except ValueError:
+            raise
         except Exception as exc:
-            logger.info("Direct fetch_url_markdown fallback to web_tools_json: %s", exc)
+            logger.info("Direct fetch_url_markdown fallback to read_url skill: %s", exc)
             prompt = f"请读取以下链接中的菜谱内容并整理成标准 JSON：\n链接：{source_url}\n用户补充：{user_notes or '无'}"
-            parsed, tokens = await client.web_tools_json(
-                system_prompt=PARSE_RECIPE_SYSTEM,
+            parsed, tokens = await harness.run_skill(
+                skill_name="recipe-parse",
                 user_prompt=prompt,
-                enable_search=False,
-                enable_read_url=True,
+                contract=StructuredRecipeContract,
+                override_web_search=False,
+                override_read_url=True,
             )
             return _normalize_parsed_recipe(parsed, source_url=source_url), tokens
 
@@ -177,11 +127,38 @@ async def run_parse_recipe_workflow(
     if user_notes:
         user_prompt += f"\n\n家庭特殊要求/备注：{user_notes}"
 
-    parsed, tokens = await client.chat_json(
-        system_prompt=PARSE_RECIPE_SYSTEM,
+    parsed, tokens = await harness.run_skill(
+        skill_name="recipe-parse",
         user_prompt=user_prompt,
+        contract=StructuredRecipeContract,
+        override_web_search=False,
+        override_read_url=False,
     )
     return _normalize_parsed_recipe(parsed, source_url=source_url), tokens
+
+
+async def run_research_recipe_workflow(
+    client: DeepSeekClient,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
+    topic = str(payload.get("topic") or "").strip()
+    preferences = str(payload.get("preferences") or "").strip()
+
+    user_prompt = (
+        f"请深度搜索并整理菜谱：{topic}\n"
+        f"家庭厨房偏好与限制：{preferences or '普通家用燃气灶，清晰克数配比，少翻车'}\n"
+        "请给出完整可直接入库的结构化菜谱 JSON，并附上参考来源列表（sources）。"
+    )
+    parsed, tokens = await harness.run_skill(
+        skill_name="recipe-research",
+        user_prompt=user_prompt,
+        contract=StructuredRecipeContract,
+    )
+    first_source_url = None
+    if parsed.get("sources") and isinstance(parsed["sources"], list):
+        first_source_url = parsed["sources"][0].get("url")
+    return _normalize_parsed_recipe(parsed, source_url=first_source_url), tokens
 
 
 async def run_search_recipes_workflow(
@@ -190,11 +167,11 @@ async def run_search_recipes_workflow(
     household_id: int,
     payload: dict[str, Any],
 ) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
     query = str(payload.get("query") or "").strip()
     use_web = bool(payload.get("use_web_search", True))
     max_results = int(payload.get("max_results") or 5)
 
-    # Search local PostgreSQL recipes first as high-signal candidates
     tokens_kw = [w for w in query.replace("，", " ").replace(",", " ").split() if len(w) >= 2]
     stmt = select(Recipe).where(
         or_(Recipe.household_id == household_id, Recipe.household_id.is_(None))
@@ -233,19 +210,65 @@ async def run_search_recipes_workflow(
         f"家中本地菜谱库匹配候选（优先参考）：\n{json.dumps(local_context, ensure_ascii=False)}"
     )
 
-    if use_web:
-        result, tokens = await client.web_tools_json(
-            system_prompt=SEARCH_RECIPES_SYSTEM,
-            user_prompt=user_prompt,
-            enable_search=True,
-            enable_read_url=False,
+    return await harness.run_skill(
+        skill_name="recipe-search",
+        user_prompt=user_prompt,
+        contract=SearchRecipesContract,
+        override_web_search=use_web,
+        override_read_url=False,
+    )
+
+
+async def run_fridge_plan_workflow(
+    client: DeepSeekClient,
+    db: AsyncSession,
+    household_id: int,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
+    ingredients = [str(x).strip() for x in (payload.get("ingredients") or []) if str(x).strip()]
+    include_pantry = bool(payload.get("include_pantry", True))
+    dish_count = int(payload.get("dish_count") or 3)
+    preferences = str(payload.get("preferences") or "").strip()
+
+    if include_pantry:
+        pantry_res = await db.execute(
+            select(PantryItem).where(
+                PantryItem.household_id == household_id,
+                PantryItem.stock_level.in_(("plenty", "low", "expiring")),
+            )
         )
-    else:
-        result, tokens = await client.chat_json(
-            system_prompt=SEARCH_RECIPES_SYSTEM,
-            user_prompt=user_prompt,
-        )
-    return result, tokens
+        for item in pantry_res.scalars().all():
+            label = f"{item.name}（{'快过期优先用' if item.stock_level == 'expiring' else item.stock_level}）"
+            if label not in ingredients:
+                ingredients.append(label)
+
+    if not ingredients:
+        raise ValueError("冰箱库存和手动输入的剩余食材均为空，请先输入至少一种剩余食材")
+
+    # Surface local recipes that match any leftover ingredient
+    stmt = (
+        select(Recipe)
+        .where(or_(Recipe.household_id == household_id, Recipe.household_id.is_(None)))
+        .order_by(Recipe.household_id.is_(None).asc(), Recipe.updated_at.desc())
+        .limit(40)
+    )
+    local_pool = [
+        {"id": r.id, "title": r.title, "category": r.category, "prep_minutes": r.prep_minutes}
+        for r in (await db.execute(stmt)).scalars().all()
+    ]
+
+    user_prompt = (
+        f"家里现有剩余食材：{', '.join(ingredients)}\n"
+        f"期望规划菜数：{dish_count} 道中式家常菜（建议包含汤或炖菜方便消化余料）\n"
+        f"家庭口味偏好：{preferences or '家常下饭、少浪费、尽量少补买'}\n\n"
+        f"家中部分菜谱参考：\n{json.dumps(local_pool, ensure_ascii=False)}"
+    )
+    return await harness.run_skill(
+        skill_name="fridge-leftover",
+        user_prompt=user_prompt,
+        contract=FridgePlanContract,
+    )
 
 
 async def run_merge_feedback_workflow(
@@ -254,6 +277,7 @@ async def run_merge_feedback_workflow(
     household_id: int,
     payload: dict[str, Any],
 ) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
     recipe_id = int(payload["recipe_id"])
     res = await db.execute(
         select(Recipe).where(
@@ -291,9 +315,10 @@ async def run_merge_feedback_workflow(
         f"本次实践复盘反馈：\n{feedback_text}"
     )
 
-    result, tokens = await client.chat_json(
-        system_prompt=MERGE_FEEDBACK_SYSTEM,
+    result, tokens = await harness.run_skill(
+        skill_name="feedback-merge",
         user_prompt=user_prompt,
+        contract=MergeFeedbackContract,
     )
     result["recipe_id"] = recipe.id
     result["log_id"] = log_id
@@ -306,6 +331,7 @@ async def run_plan_week_workflow(
     household_id: int,
     payload: dict[str, Any],
 ) -> tuple[dict[str, Any], int]:
+    harness = KitchenHarness(client)
     start_date_str = str(payload.get("start_date") or date.today().isoformat())
     start_dt = date.fromisoformat(start_date_str)
     days = int(payload.get("days") or 5)
@@ -341,12 +367,12 @@ async def run_plan_week_workflow(
         f"家庭口味与偏好：{preferences or '家常中式炒菜为主，荤素汤均衡，快手少油'}\n\n"
         f"可用菜谱池：\n{json.dumps(pool_summary, ensure_ascii=False)}"
     )
-    result, tokens = await client.chat_json(
-        system_prompt=PLAN_WEEK_SYSTEM,
+    return await harness.run_skill(
+        skill_name="weekly-menu",
         user_prompt=user_prompt,
+        contract=WeeklyMenuContract,
         use_reasoner=use_reasoner,
     )
-    return result, tokens
 
 
 async def resolve_household_deepseek_client(
@@ -380,7 +406,7 @@ async def execute_agent_task(
     session_factory,
     client: DeepSeekClient | None = None,
 ) -> None:
-    """Background coroutine executing an AgentTask and persisting status/results."""
+    """Background coroutine executing an AgentTask through KitchenHarness and persisting results."""
     async with session_factory() as db:
         res = await db.execute(select(AgentTask).where(AgentTask.id == task_id))
         task = res.scalar_one_or_none()
@@ -391,11 +417,21 @@ async def execute_agent_task(
         await db.commit()
 
         try:
-            ds_client = client if client is not None else await resolve_household_deepseek_client(db, task.household_id)
+            ds_client = (
+                client
+                if client is not None
+                else await resolve_household_deepseek_client(db, task.household_id)
+            )
             if task.task_type == "parse_recipe":
                 result, tokens = await run_parse_recipe_workflow(ds_client, task.input_payload)
+            elif task.task_type == "research_recipe":
+                result, tokens = await run_research_recipe_workflow(ds_client, task.input_payload)
             elif task.task_type == "search_recipes":
                 result, tokens = await run_search_recipes_workflow(
+                    ds_client, db, task.household_id, task.input_payload
+                )
+            elif task.task_type == "fridge_plan":
+                result, tokens = await run_fridge_plan_workflow(
                     ds_client, db, task.household_id, task.input_payload
                 )
             elif task.task_type == "merge_feedback":

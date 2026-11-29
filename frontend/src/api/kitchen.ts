@@ -172,11 +172,15 @@ export const kitchenApi = {
   toggleShoppingItem: (id: number, checked: boolean) =>
     apiRequest<ShoppingItem>({ path: `/api/shopping/items/${id}`, method: "PATCH", data: { checked } }),
 
-  // DeepSeek Agent
+  // DeepSeek Agent (Skill-driven Kitchen Harness)
   parseRecipeTask: (data: { raw_text?: string; source_url?: string; user_notes?: string }) =>
     apiRequest<AgentTask>({ path: "/api/agent/parse-recipe", method: "POST", data }),
+  researchRecipeTask: (data: { topic: string; preferences?: string }) =>
+    apiRequest<AgentTask>({ path: "/api/agent/research-recipe", method: "POST", data }),
   searchRecipesTask: (data: { query: string; use_web_search?: boolean }) =>
     apiRequest<AgentTask>({ path: "/api/agent/search-recipes", method: "POST", data }),
+  fridgePlanTask: (data: { ingredients: string[]; include_pantry?: boolean; dish_count?: number; preferences?: string }) =>
+    apiRequest<AgentTask>({ path: "/api/agent/fridge-plan", method: "POST", data }),
   mergeFeedbackTask: (data: { recipe_id: number; log_id?: number; feedback_text?: string }) =>
     apiRequest<AgentTask>({ path: "/api/agent/merge-feedback", method: "POST", data }),
   planWeekTask: (data: { start_date: string; days?: number; diners?: number; preferences?: string }) =>

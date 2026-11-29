@@ -6,6 +6,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class SkillInfoOut(BaseModel):
+    name: str
+    description: str
+    task_type: str
+    use_web_search: bool
+    use_read_url: bool
+    use_thinking: bool
+    path: str
+
+
 class ParseRecipeRequest(BaseModel):
     raw_text: str = Field(default="", max_length=20000)
     source_url: str | None = Field(default=None, max_length=1000)
@@ -18,10 +28,28 @@ class ParseRecipeRequest(BaseModel):
         return self
 
 
+class ResearchRecipeRequest(BaseModel):
+    topic: str = Field(..., min_length=2, max_length=300, description="如：王刚 回锅肉 / 粤式清蒸鲈鱼 家用版")
+    preferences: str = Field(default="", max_length=500, description="如：普通燃气灶、少油少辣")
+
+
 class SearchRecipesAgentRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=500)
     use_web_search: bool = True
     max_results: int = Field(default=5, ge=1, le=10)
+
+
+class FridgePlanRequest(BaseModel):
+    ingredients: list[str] = Field(default_factory=list, max_length=30, description="临时输入的剩余食材列表")
+    include_pantry: bool = True
+    dish_count: int = Field(default=3, ge=1, le=6)
+    preferences: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def _validate_ingredients(self) -> FridgePlanRequest:
+        if not self.include_pantry and not [x for x in self.ingredients if x.strip()]:
+            raise ValueError("请至少输入一项现有食材，或开启读取冰箱库存")
+        return self
 
 
 class MergeFeedbackRequest(BaseModel):

@@ -13,6 +13,7 @@ RUN uv sync --frozen --no-dev || uv sync --no-dev
 
 COPY alembic.ini ./
 COPY alembic ./alembic
+COPY skills ./skills
 COPY app ./app
 COPY scripts ./scripts
 

@@ -8,6 +8,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deepseek_client import DeepSeekClient
+from app.agent.harness import load_all_skills
 from app.agent.workflows import execute_agent_task
 from app.core.auth import require_ai_user, require_approved_user
 from app.core.database import AsyncSessionLocal, get_db
@@ -15,10 +16,13 @@ from app.models.entities import AgentTask, CookingLog, Recipe, User
 from app.schemas.agent import (
     AgentTaskApplyRequest,
     AgentTaskOut,
+    FridgePlanRequest,
     MergeFeedbackRequest,
     ParseRecipeRequest,
     PlanWeekRequest,
+    ResearchRecipeRequest,
     SearchRecipesAgentRequest,
+    SkillInfoOut,
 )
 from app.services.recipe_service import fork_recipe_to_household
 
@@ -34,6 +38,25 @@ def get_background_session_factory():
     return AsyncSessionLocal
 
 
+@router.get("/skills", response_model=list[SkillInfoOut])
+async def list_loaded_skills(
+    _user: User = Depends(require_approved_user),
+) -> list[SkillInfoOut]:
+    """List all standard SKILL.md kitchen skills currently loaded by KitchenHarness."""
+    return [
+        SkillInfoOut(
+            name=s.name,
+            description=s.description,
+            task_type=s.task_type,
+            use_web_search=s.use_web_search,
+            use_read_url=s.use_read_url,
+            use_thinking=s.use_thinking,
+            path=s.path,
+        )
+        for s in load_all_skills().values()
+    ]
+
+
 async def _enqueue_task(
     *,
     db: AsyncSession,
@@ -41,7 +64,7 @@ async def _enqueue_task(
     user: User,
     task_type: str,
     input_payload: dict[str, Any],
-    client: DeepSeekClient,
+    client: DeepSeekClient | None,
     session_factory,
 ) -> AgentTask:
     # Atomic quota reservation to prevent concurrent overspend
@@ -82,7 +105,7 @@ async def create_parse_recipe_task(
     background_tasks: BackgroundTasks,
     user: User = Depends(require_ai_user),
     db: AsyncSession = Depends(get_db),
-    client: DeepSeekClient = Depends(get_deepseek_client),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
     session_factory=Depends(get_background_session_factory),
 ) -> AgentTask:
     return await _enqueue_task(
@@ -96,13 +119,34 @@ async def create_parse_recipe_task(
     )
 
 
+@router.post("/research-recipe", response_model=AgentTaskOut, status_code=status.HTTP_202_ACCEPTED)
+async def create_research_recipe_task(
+    payload: ResearchRecipeRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(require_ai_user),
+    db: AsyncSession = Depends(get_db),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
+    session_factory=Depends(get_background_session_factory),
+) -> AgentTask:
+    """Deep-search authoritative Chinese recipes (e.g., named chefs) and build a complete recipe draft."""
+    return await _enqueue_task(
+        db=db,
+        background_tasks=background_tasks,
+        user=user,
+        task_type="research_recipe",
+        input_payload=payload.model_dump(mode="json"),
+        client=client,
+        session_factory=session_factory,
+    )
+
+
 @router.post("/search-recipes", response_model=AgentTaskOut, status_code=status.HTTP_202_ACCEPTED)
 async def create_search_recipes_task(
     payload: SearchRecipesAgentRequest,
     background_tasks: BackgroundTasks,
     user: User = Depends(require_ai_user),
     db: AsyncSession = Depends(get_db),
-    client: DeepSeekClient = Depends(get_deepseek_client),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
     session_factory=Depends(get_background_session_factory),
 ) -> AgentTask:
     return await _enqueue_task(
@@ -116,16 +160,36 @@ async def create_search_recipes_task(
     )
 
 
+@router.post("/fridge-plan", response_model=AgentTaskOut, status_code=status.HTTP_202_ACCEPTED)
+async def create_fridge_plan_task(
+    payload: FridgePlanRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(require_ai_user),
+    db: AsyncSession = Depends(get_db),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
+    session_factory=Depends(get_background_session_factory),
+) -> AgentTask:
+    """Reverse-plan zero-waste Chinese home meals from leftover fridge ingredients."""
+    return await _enqueue_task(
+        db=db,
+        background_tasks=background_tasks,
+        user=user,
+        task_type="fridge_plan",
+        input_payload=payload.model_dump(mode="json"),
+        client=client,
+        session_factory=session_factory,
+    )
+
+
 @router.post("/merge-feedback", response_model=AgentTaskOut, status_code=status.HTTP_202_ACCEPTED)
 async def create_merge_feedback_task(
     payload: MergeFeedbackRequest,
     background_tasks: BackgroundTasks,
     user: User = Depends(require_ai_user),
     db: AsyncSession = Depends(get_db),
-    client: DeepSeekClient = Depends(get_deepseek_client),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
     session_factory=Depends(get_background_session_factory),
 ) -> AgentTask:
-    # Validate target recipe exists before spending quota
     res = await db.execute(
         select(Recipe).where(
             Recipe.id == payload.recipe_id,
@@ -152,7 +216,7 @@ async def create_plan_week_task(
     background_tasks: BackgroundTasks,
     user: User = Depends(require_ai_user),
     db: AsyncSession = Depends(get_db),
-    client: DeepSeekClient = Depends(get_deepseek_client),
+    client: DeepSeekClient | None = Depends(get_deepseek_client),
     session_factory=Depends(get_background_session_factory),
 ) -> AgentTask:
     return await _enqueue_task(
@@ -206,7 +270,7 @@ async def apply_agent_task(
     user: User = Depends(require_approved_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """One-click confirm and save an Agent draft (parse_recipe or merge_feedback) into DB."""
+    """One-click confirm and save an Agent draft (parse_recipe / research_recipe / merge_feedback)."""
     res = await db.execute(
         select(AgentTask).where(
             AgentTask.id == task_id,
@@ -222,7 +286,13 @@ async def apply_agent_task(
     draft = dict(task.result_payload)
     draft.update(payload.overrides)
 
-    if task.task_type == "parse_recipe":
+    if task.task_type in ("parse_recipe", "research_recipe"):
+        extra_meta: dict[str, Any] = {"agent_task_id": task.id}
+        if draft.get("sources"):
+            extra_meta["sources"] = draft["sources"]
+        if draft.get("_harness_meta"):
+            extra_meta["harness"] = draft["_harness_meta"]
+
         recipe = Recipe(
             household_id=user.household_id,
             title=str(draft.get("title") or "未命名菜谱"),
@@ -238,7 +308,7 @@ async def apply_agent_task(
             ingredients=list(draft.get("ingredients") or []),
             steps=list(draft.get("steps") or []),
             key_points=list(draft.get("key_points") or []),
-            extra_meta={"agent_task_id": task.id},
+            extra_meta=extra_meta,
             family_notes=str(draft.get("family_notes") or ""),
             version=1,
             created_by=user.id,

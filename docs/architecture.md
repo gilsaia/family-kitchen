@@ -62,7 +62,21 @@ flowchart TD
 * **`agent_tasks`**：异步 Agent 任务表（`pending` → `running` → `succeeded/failed`，支持前端轮询与 `/apply` 一键确认入库）。
 * **`pantry_items`**：预留冰箱/橱柜食材库存表（Phase 4 扩展用）。
 
-## 4. 核心文档索引
+## 4. 轻量级 Kitchen Harness 与标准 `SKILL.md` 机制
+
+为确保每次发起自主 Agent 任务都能拿到**完整、可直接入库**的结构化结果，后端内置了轻量级 **Kitchen Harness**（`backend/app/agent/harness.py`）：
+
+* **标准技能库（`backend/skills/*/SKILL.md`）**：所有厨房任务规范均以标准 YAML Frontmatter + Markdown SOP 存放（支持 `GET /api/agent/skills` 查看，改规则无需改业务代码，也兼容未来接入外部 Harness）：
+  * `recipe-parse`：粘贴文本 / 开放链接菜谱结构化清洗；
+  * `recipe-research`：按名厨/菜名深度思考 + 联网搜索交叉印证，直接输出可入库完整菜谱与来源引用；
+  * `recipe-search`：结合本地底库与联网搜索按口味推荐 3~5 道菜；
+  * `fridge-leftover`：清冰箱剩余食材零浪费反推菜单 + 仅需补买清单；
+  * `weekly-menu`：多日家庭菜单统筹 + 食材复用策略 + 合并买菜预览；
+  * `feedback-merge`：实践复盘无损内化与私房菜谱升版。
+* **完整度校验 + 自动 Repair 循环**：每个 Skill 绑定严格 Pydantic 契约；若首次输出缺少食材/步骤/关键点，Harness 自动发起 1 次自检补全修复。
+* **反爬拦截友好守卫**：抓取链接遇到公众号/小红书验证码或“环境异常”页面时自动识别并给出清晰操作指引，杜绝空菜谱入库。
+
+## 5. 核心文档索引
 
 * 权限、审批与多家庭原生安全设计：[docs/security_architecture.md](security_architecture.md)
 * 微信云托管与腾讯云 PostgreSQL 16 部署手册：[docs/deployment.md](deployment.md)

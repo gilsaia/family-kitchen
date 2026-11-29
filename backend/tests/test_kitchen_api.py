@@ -414,3 +414,61 @@ async def test_household_byok_encrypted_api_key(test_client):
         assert secret_key not in cfg.encrypted_api_key
         resolved = await resolve_household_deepseek_client(db, household_id=1)
         assert resolved.api_key == secret_key
+
+
+@pytest.mark.asyncio
+async def test_kitchen_harness_skills_research_fridge_and_repair(test_client):
+    client, _ds, _sf = test_client
+
+    # 1. Verify all 6 SKILL.md files are discovered dynamically
+    skills_res = await client.get("/api/agent/skills")
+    assert skills_res.status_code == 200
+    skill_names = {s["name"] for s in skills_res.json()}
+    assert {
+        "recipe-parse",
+        "recipe-research",
+        "recipe-search",
+        "fridge-leftover",
+        "weekly-menu",
+        "feedback-merge",
+    }.issubset(skill_names)
+
+    # 2. Named chef deep research + 1-click apply saves sources in extra_meta
+    r_resp = await client.post("/api/agent/research-recipe", json={"topic": "王刚 回锅肉"})
+    assert r_resp.status_code == 202
+    r_task = (await client.get(f"/api/agent/tasks/{r_resp.json()['id']}")).json()
+    assert r_task["status"] == "succeeded"
+    assert r_task["result_payload"]["title"] == "回锅肉（王刚家用版）"
+    assert r_task["result_payload"]["_harness_meta"]["skill"] == "recipe-research"
+    assert r_task["result_payload"]["_harness_meta"]["repaired"] is False
+
+    applied = (await client.post(f"/api/agent/tasks/{r_task['id']}/apply", json={"target_stage": "candidate"})).json()
+    saved = (await client.get(f"/api/recipes/{applied['recipe_id']}")).json()
+    assert saved["extra_meta"]["sources"][0]["site"] == "下厨房"
+
+    # 3. Auto-repair loop recovers when first pass returns incomplete schema
+    repair_resp = await client.post("/api/agent/research-recipe", json={"topic": "TRIGGER_REPAIR 回锅肉"})
+    repair_task = (await client.get(f"/api/agent/tasks/{repair_resp.json()['id']}")).json()
+    assert repair_task["status"] == "succeeded"
+    assert repair_task["result_payload"]["_harness_meta"]["repaired"] is True
+    assert repair_task["result_payload"]["_harness_meta"]["attempts"] == 2
+
+    # 4. Blocked anti-bot WeChat URL fails gracefully with clear user guidance
+    blocked_resp = await client.post(
+        "/api/agent/parse-recipe",
+        json={"source_url": "http://mp.weixin.qq.com/s?__biz=test"},
+    )
+    blocked_task = (await client.get(f"/api/agent/tasks/{blocked_resp.json()['id']}")).json()
+    assert blocked_task["status"] == "failed"
+    assert "反爬" in blocked_task["error_message"] or "验证" in blocked_task["error_message"]
+
+    # 5. Fridge leftover reverse planning
+    f_resp = await client.post(
+        "/api/agent/fridge-plan",
+        json={"ingredients": ["半颗大白菜", "五花肉 300g", "粉丝"], "include_pantry": False},
+    )
+    assert f_resp.status_code == 202
+    f_task = (await client.get(f"/api/agent/tasks/{f_resp.json()['id']}")).json()
+    assert f_task["status"] == "succeeded"
+    assert len(f_task["result_payload"]["dishes"]) >= 1
+    assert f_task["result_payload"]["_harness_meta"]["skill"] == "fridge-leftover"
