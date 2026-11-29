@@ -37,7 +37,7 @@ export async function apiRequest<T = any>(options: RequestOptions): Promise<T> {
           "content-type": "application/json",
         },
         data: options.data,
-        timeout: 15000,
+        timeout: 60000,
         success(res: any) {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             resolve(res.data as T);
@@ -64,6 +64,7 @@ export async function apiRequest<T = any>(options: RequestOptions): Promise<T> {
         "content-type": "application/json",
         "x-dev-openid": devOpenId,
       },
+      timeout: 120000,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data as T);
