@@ -1,0 +1,108 @@
+/* 方案 A：暖米白 × 番茄橙 × 青椒绿 × 琥珀黄 */
+$kitchen-bg: #faf7f2;
+$kitchen-card: #ffffff;
+$kitchen-primary: #d95d39;
+$kitchen-primary-soft: #fdeee8;
+$kitchen-green: #3e8e63;
+$kitchen-green-soft: #eaf5ee;
+$kitchen-amber: #c48319;
+$kitchen-amber-soft: #fdf5e2;
+$kitchen-text: #2b241e;
+$kitchen-muted: #7e7267;
+$kitchen-border: #efe7dc;
+
+page {
+  background-color: $kitchen-bg;
+  color: $kitchen-text;
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+.page-wrap {
+  padding: 24rpx 28rpx 48rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.card {
+  background: $kitchen-card;
+  border: 2rpx solid $kitchen-border;
+  border-radius: 28rpx;
+  padding: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(43, 36, 30, 0.04);
+}
+
+.magazine-card {
+  background: $kitchen-card;
+  border: 2rpx solid $kitchen-border;
+  border-radius: 28rpx;
+  overflow: hidden;
+  box-shadow: 0 4rpx 16rpx rgba(43, 36, 30, 0.04);
+}
+
+.magazine-accent {
+  height: 10rpx;
+  background: linear-gradient(90deg, $kitchen-primary, $kitchen-amber);
+}
+
+.badge-primary {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  background: $kitchen-primary-soft;
+  color: $kitchen-primary;
+}
+
+.badge-amber {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  background: $kitchen-amber-soft;
+  color: $kitchen-amber;
+}
+
+.badge-green {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  background: $kitchen-green-soft;
+  color: $kitchen-green;
+}
+
+.btn-primary {
+  background: $kitchen-primary;
+  color: #ffffff;
+  border-radius: 22rpx;
+  padding: 20rpx 28rpx;
+  text-align: center;
+  font-weight: 600;
+  font-size: 28rpx;
+}
+
+.btn-soft {
+  background: $kitchen-primary-soft;
+  color: $kitchen-primary;
+  border-radius: 22rpx;
+  padding: 16rpx 24rpx;
+  text-align: center;
+  font-weight: 600;
+  font-size: 26rpx;
+}
+
+.keypoint-box {
+  background: $kitchen-amber-soft;
+  border: 2rpx solid #f4dfb4;
+  border-radius: 24rpx;
+  padding: 24rpx;
+  color: $kitchen-text;
+}
