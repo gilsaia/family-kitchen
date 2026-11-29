@@ -44,7 +44,7 @@ flowchart TD
 | **前端** | `uni-app`（Vue 3 + TypeScript + Vite + `wot-design-uni`） | 方案 A 暖米白 `#FAF7F2` × 番茄橙 `#D95D39` × 青椒绿 `#3E8E63` × 琥珀黄 `#C48319`；支持微信小程序体验版与未来 H5 双端。 |
 | **后端** | Python 3.12 + `uv` + FastAPI + Pydantic v2 + SQLAlchemy 2.0 (`asyncpg`) + Alembic | 异步高并发，Alembic 严格管理版本迁移，零重型 Agent 框架依赖。 |
 | **数据库** | **PostgreSQL 16**（开发机 `pgvector/pgvector:pg16`；线上推荐腾讯云 PostgreSQL 基础版 1C2G 同 VPC 内网直连） | 关系骨架 + `JSONB` 弹性存非标准菜谱食材/步骤/扩展元信息 + 原生 `pgvector` 就绪。 |
-| **AI 引擎** | **DeepSeek 官方 API**（单一 `DEEPSEEK_API_KEY`） | `deepseek-chat` 负责结构化 JSON 与经验合并，`deepseek-flash` 负责原生服务端 `deepseek_web_search` / `deepseek_read_url`，`deepseek-reasoner` 按需用于复杂周菜单规划。 |
+| **AI 引擎** | **DeepSeek 官方 API**（分家庭 BYOK 加密密钥） | 全链路默认使用 **`deepseek-flash`**（DS V4.1 Flash），同时负责结构化 JSON、复盘内化、周菜单规划及原生服务端 `deepseek_web_search` / `deepseek_read_url`（预留按家庭切换其他模型）。 |
 | **部署** | 微信云托管（CloudRun） | 关闭公网访问仅留 `callContainer` 私有专线，免域名、免 ICP 备案，闲置缩容到 0。 |
 
 ## 3. 数据库与多家庭隔离模型

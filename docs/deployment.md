@@ -21,9 +21,9 @@
 | `DATABASE_URL` | 腾讯云 PostgreSQL 内网连接串 | `postgresql+asyncpg://user:pass@10.x.x.x:5432/family_kitchen` |
 | `ADMIN_OPENIDS` | 管理员微信 `openid`（逗号分隔） | `oXXXX_your_openid` |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key | `sk-xxxx` |
-| `DEEPSEEK_CHAT_MODEL` | 主力结构化模型 | `deepseek-chat` |
+| `DEEPSEEK_CHAT_MODEL` | 主力结构化与复盘模型 | `deepseek-flash` |
 | `DEEPSEEK_WEB_MODEL` | 原生联网搜索/读链接模型 | `deepseek-flash` |
-| `DEEPSEEK_REASONER_MODEL` | 周菜单规划推理模型 | `deepseek-reasoner` |
+| `DEEPSEEK_REASONER_MODEL` | 周菜单规划模型（默认与主力一致） | `deepseek-flash` |
 
 > 容器启动命令会自动执行 `alembic upgrade head`，平滑完成建表与后续迁移。
 

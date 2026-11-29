@@ -27,12 +27,12 @@ class Settings(BaseSettings):
     dev_default_openid: str = "dev-admin-openid"
     allow_dev_openid_fallback: bool = True
 
-    # DeepSeek Single-Key Configuration (Chat + Native Web Search & URL Reader)
+    # DeepSeek Single-Key Configuration (DS V4.1 Flash + V4 Pro + Native Web Search & URL Reader)
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
-    deepseek_chat_model: str = "deepseek-chat"
+    deepseek_chat_model: str = "deepseek-flash"
     deepseek_web_model: str = "deepseek-flash"
-    deepseek_reasoner_model: str = "deepseek-reasoner"
+    deepseek_reasoner_model: str = "deepseek-flash"
     default_monthly_ai_quota: int = 200
 
     # CORS

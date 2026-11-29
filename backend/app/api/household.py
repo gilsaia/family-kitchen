@@ -33,9 +33,9 @@ class HouseholdAIConfigOut(BaseModel):
 class HouseholdAIConfigUpsert(BaseModel):
     provider: str = Field(default="deepseek", max_length=32)
     base_url: str = Field(default="https://api.deepseek.com", max_length=256)
-    chat_model: str = Field(default="deepseek-chat", max_length=64)
+    chat_model: str = Field(default="deepseek-flash", max_length=64)
     web_model: str = Field(default="deepseek-flash", max_length=64)
-    reasoner_model: str = Field(default="deepseek-reasoner", max_length=64)
+    reasoner_model: str = Field(default="deepseek-flash", max_length=64)
     # Write-only field: encrypted at rest with Fernet, never returned in plaintext
     api_key: str | None = Field(default=None, max_length=512)
     clear_api_key: bool = False
@@ -94,9 +94,9 @@ async def upsert_household_ai_config(
 
     cfg.provider = payload.provider.strip() or "deepseek"
     cfg.base_url = payload.base_url.strip().rstrip("/") or "https://api.deepseek.com"
-    cfg.chat_model = payload.chat_model.strip() or "deepseek-chat"
+    cfg.chat_model = payload.chat_model.strip() or "deepseek-flash"
     cfg.web_model = payload.web_model.strip() or "deepseek-flash"
-    cfg.reasoner_model = payload.reasoner_model.strip() or "deepseek-reasoner"
+    cfg.reasoner_model = payload.reasoner_model.strip() or "deepseek-flash"
     cfg.updated_by = admin.id
 
     if payload.clear_api_key:

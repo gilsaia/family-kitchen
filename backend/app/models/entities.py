@@ -105,9 +105,9 @@ class HouseholdAIConfig(Base):
     )
     provider: Mapped[str] = mapped_column(String(32), default="deepseek", nullable=False)
     base_url: Mapped[str] = mapped_column(String(256), default="https://api.deepseek.com", nullable=False)
-    chat_model: Mapped[str] = mapped_column(String(64), default="deepseek-chat", nullable=False)
+    chat_model: Mapped[str] = mapped_column(String(64), default="deepseek-flash", nullable=False)
     web_model: Mapped[str] = mapped_column(String(64), default="deepseek-flash", nullable=False)
-    reasoner_model: Mapped[str] = mapped_column(String(64), default="deepseek-reasoner", nullable=False)
+    reasoner_model: Mapped[str] = mapped_column(String(64), default="deepseek-flash", nullable=False)
     encrypted_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     key_hint: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     updated_by: Mapped[int | None] = mapped_column(
