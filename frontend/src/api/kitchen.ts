@@ -137,9 +137,13 @@ export const kitchenApi = {
 
   // Recipes
   seedOpenRecipes: () =>
-    apiRequest<{ created: number; updated: number; total_catalog: number }>({
+    apiRequest<{ status: string; created: number; updated: number; total_catalog: number; error?: string }>({
       path: "/api/household/seed-open-recipes",
       method: "POST",
+    }),
+  getSeedStatus: () =>
+    apiRequest<{ status: string; created: number; updated: number; total_catalog: number; error?: string }>({
+      path: "/api/household/seed-status",
     }),
   listRecipes: (params: { q?: string; stage?: string; category?: string; limit?: number } = {}) => {
     const query = Object.entries(params)

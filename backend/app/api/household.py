@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,11 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import require_admin
 from app.core.config import get_settings
 from app.core.crypto import encrypt_secret, mask_api_key
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
 from app.models.entities import HouseholdAIConfig, User
 from app.services.recipe_import_service import seed_open_recipes_from_github
 
 router = APIRouter(prefix="/api/household", tags=["household"])
+
+_seed_state: dict[str, object] = {
+    "status": "idle",  # idle | running | succeeded | failed
+    "created": 0,
+    "updated": 0,
+    "total_catalog": 0,
+    "error": "",
+    "updated_at": None,
+}
 
 
 class HouseholdAIConfigOut(BaseModel):
@@ -123,16 +132,52 @@ async def upsert_household_ai_config(
     )
 
 
+async def _run_github_seed_job() -> None:
+    _seed_state.update(
+        {
+            "status": "running",
+            "error": "",
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    try:
+        async with AsyncSessionLocal() as db:
+            res = await seed_open_recipes_from_github(db)
+        _seed_state.update(
+            {
+                "status": "succeeded",
+                "created": res.get("created", 0),
+                "updated": res.get("updated", 0),
+                "total_catalog": res.get("total_catalog", 0),
+                "error": "",
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    except Exception as exc:  # noqa: BLE001
+        _seed_state.update(
+            {
+                "status": "failed",
+                "error": str(exc),
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+        )
+
+
 @router.post("/seed-open-recipes")
 async def seed_open_recipes(
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Admin-only in-VPC seeder: downloads HowToCook + CookLikeHOC from GitHub and upserts catalog recipes."""
-    try:
-        return await seed_open_recipes_from_github(db)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"从 GitHub 同步开源菜谱失败：{exc}",
-        ) from exc
+    """Admin-only in-VPC background seeder (immune to WeChat CloudRun 15s callContainer timeout)."""
+    if _seed_state.get("status") != "running":
+        _seed_state["status"] = "running"
+        _seed_state["error"] = ""
+        background_tasks.add_task(_run_github_seed_job)
+    return dict(_seed_state)
+
+
+@router.get("/seed-status")
+async def get_seed_status(
+    _admin: User = Depends(require_admin),
+) -> dict:
+    return dict(_seed_state)

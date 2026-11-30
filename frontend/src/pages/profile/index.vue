@@ -165,12 +165,28 @@ async function syncOpenRecipes() {
   if (seeding.value) return;
   seeding.value = true;
   try {
-    const res = await kitchenApi.seedOpenRecipes();
-    uni.showToast({
-      title: `同步完成：新增 ${res.created} / 更新 ${res.updated}`,
-      icon: "success",
-      duration: 2800,
-    });
+    await kitchenApi.seedOpenRecipes();
+    for (let i = 0; i < 35; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const st = await kitchenApi.getSeedStatus();
+      if (st.status === "succeeded") {
+        uni.showToast({
+          title: `同步完成：共 ${st.total_catalog} 道菜谱`,
+          icon: "success",
+          duration: 3000,
+        });
+        return;
+      }
+      if (st.status === "failed") {
+        uni.showModal({
+          title: "同步失败",
+          content: st.error || "请稍后重试",
+          showCancel: false,
+        });
+        return;
+      }
+    }
+    uni.showToast({ title: "后台仍在同步中，稍后去菜谱库查看", icon: "none" });
   } catch (e: any) {
     uni.showToast({ title: e.message || "同步失败，请稍后重试", icon: "none", duration: 3000 });
   } finally {
