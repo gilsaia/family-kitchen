@@ -5,7 +5,7 @@ import logging
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import String, cast, or_, select
+from sqlalchemy import Text, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.deepseek_client import DeepSeekClient
@@ -184,8 +184,8 @@ async def run_search_recipes_workflow(
                 [
                     Recipe.title.ilike(like),
                     Recipe.category.ilike(like),
-                    cast(Recipe.tags, String).ilike(like),
-                    cast(Recipe.ingredients, String).ilike(like),
+                    cast(Recipe.tags, Text).ilike(like),
+                    cast(Recipe.ingredients, Text).ilike(like),
                 ]
             )
         stmt = stmt.where(or_(*or_clauses))

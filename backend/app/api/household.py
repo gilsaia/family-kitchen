@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.crypto import encrypt_secret, mask_api_key
 from app.core.database import get_db
 from app.models.entities import HouseholdAIConfig, User
+from app.services.recipe_import_service import seed_open_recipes_from_github
 
 router = APIRouter(prefix="/api/household", tags=["household"])
 
@@ -120,3 +121,18 @@ async def upsert_household_ai_config(
         key_hint=cfg.key_hint,
         updated_at=cfg.updated_at,
     )
+
+
+@router.post("/seed-open-recipes")
+async def seed_open_recipes(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Admin-only in-VPC seeder: downloads HowToCook + CookLikeHOC from GitHub and upserts catalog recipes."""
+    try:
+        return await seed_open_recipes_from_github(db)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"从 GitHub 同步开源菜谱失败：{exc}",
+        ) from exc

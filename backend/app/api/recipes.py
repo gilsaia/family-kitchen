@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -85,8 +85,8 @@ async def list_recipes(
                 Recipe.title.ilike(kw),
                 Recipe.summary.ilike(kw),
                 Recipe.category.ilike(kw),
-                cast(Recipe.tags, String).ilike(kw),
-                cast(Recipe.ingredients, String).ilike(kw),
+                cast(Recipe.tags, Text).ilike(kw),
+                cast(Recipe.ingredients, Text).ilike(kw),
             )
         )
 

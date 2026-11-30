@@ -136,6 +136,11 @@ export const kitchenApi = {
   }) => apiRequest({ path: "/api/household/ai-config", method: "PUT", data }),
 
   // Recipes
+  seedOpenRecipes: () =>
+    apiRequest<{ created: number; updated: number; total_catalog: number }>({
+      path: "/api/household/seed-open-recipes",
+      method: "POST",
+    }),
   listRecipes: (params: { q?: string; stage?: string; category?: string; limit?: number } = {}) => {
     const query = Object.entries(params)
       .filter(([, v]) => v !== undefined && v !== "")

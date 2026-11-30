@@ -41,6 +41,17 @@
       <view class="btn-primary" style="padding: 16rpx;" @tap="saveApiKey">保存并加密密钥</view>
     </view>
 
+    <!-- Admin One-Click In-VPC GitHub Recipe Seeder -->
+    <view v-if="userStore.isAdmin" class="card" style="display: flex; flex-direction: column; gap: 14rpx;">
+      <view style="font-size: 28rpx; font-weight: 700;">📚 开源菜谱底库同步（内网直拉 GitHub）</view>
+      <view style="font-size: 22rpx; color: #7e7267; line-height: 1.5;">
+        由云端容器直接拉取 HowToCook 与 CookLikeHOC 菜谱写入内网数据库，无需开启数据库公网访问（幂等，可重复执行）。
+      </view>
+      <view class="btn-soft" style="padding: 16rpx;" @tap="syncOpenRecipes">
+        {{ seeding ? "正在从 GitHub 拉取并导入（约 15~30 秒）..." : "📥 一键同步 668+ 道开源菜谱" }}
+      </view>
+    </view>
+
     <!-- Admin Pending Join Requests -->
     <view v-if="userStore.isAdmin" class="card" style="display: flex; flex-direction: column; gap: 18rpx;">
       <view style="font-size: 28rpx; font-weight: 700;">🔔 新成员入家审批（{{ pendingUsers.length }}）</view>
@@ -102,6 +113,7 @@ const pendingUsers = ref<UserProfile[]>([]);
 const members = ref<UserProfile[]>([]);
 const aiCfg = ref<{ has_api_key: boolean; key_hint: string } | null>(null);
 const newApiKey = ref("");
+const seeding = ref(false);
 
 async function loadData() {
   const ok = await userStore.ensureAuthenticated();
@@ -147,5 +159,22 @@ async function toggleAi(m: UserProfile) {
 
 function openAi() {
   uni.switchTab({ url: "/pages/ai/index" });
+}
+
+async function syncOpenRecipes() {
+  if (seeding.value) return;
+  seeding.value = true;
+  try {
+    const res = await kitchenApi.seedOpenRecipes();
+    uni.showToast({
+      title: `同步完成：新增 ${res.created} / 更新 ${res.updated}`,
+      icon: "success",
+      duration: 2800,
+    });
+  } catch (e: any) {
+    uni.showToast({ title: e.message || "同步失败，请稍后重试", icon: "none", duration: 3000 });
+  } finally {
+    seeding.value = false;
+  }
 }
 </script>

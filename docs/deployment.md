@@ -1,10 +1,12 @@
-# 部署与运维指南（微信云托管 + 腾讯云 PostgreSQL 16）
+# 部署与运维指南（微信云托管 + Serverless MySQL 8.0 / PostgreSQL 16）
 
 ## 1. 架构概览
 
 - **小程序端**：`uni-app` 编译为微信小程序体验版，通过 `wx.cloud.callContainer()` 免域名、免备案调用后端。
-- **后端容器**：`backend/Dockerfile` 直接部署至**微信云托管（CloudRun）**，开启最小实例 `0`（闲置自动缩容省钱）。
-- **数据库**：**腾讯云 PostgreSQL 16 基础版（1C2G，约 37~45 元/月）**，与微信云托管置于**同地域同 VPC 内网直连**，启用 `pgvector` 扩展（`CREATE EXTENSION IF NOT EXISTS vector;`）。
+- **后端容器**：`backend/Dockerfile` 直接部署至**微信云托管（CloudRun）**，服务名 `kitchen-api`，开启最小实例 `0`（闲置自动缩容省钱）。
+- **数据库（双库兼容）**：
+  - **推荐低成本生产方案**：**微信云托管内置 Serverless MySQL 8.0**（闲置自动休眠到 0，3 个月 400 元免费试用额度覆盖，之后家庭用量每月仅几元，且天生同环境纯内网零公网暴露）。
+  - **进阶可选方案**：PostgreSQL 16（支持原生 `JSONB` / `pgvector` 扩展），本地开发或自建服务器可无缝切换。
 - **AI 能力**：仅需配置单一 `DEEPSEEK_API_KEY`，复用 DeepSeek 官方对话、JSON 结构化与原生 `deepseek_web_search` / `deepseek_read_url` 联网读网页工具。
 
 ---
@@ -19,14 +21,18 @@
 | `APP_DEBUG` | 关闭调试 | `false` |
 | `ALLOW_DEV_OPENID_FALLBACK` | **生产务必关闭**，强制走微信 `x-wx-openid` | `false` |
 | `APP_SECRET_KEY` | 主加密密钥（Fernet 加密家庭 BYOK API Key，可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成） | `随机32+位密钥` |
-| `DATABASE_URL` | 腾讯云 PostgreSQL 内网连接串 | `postgresql+asyncpg://user:pass@10.x.x.x:5432/family_kitchen` |
+| `MYSQL_ADDRESS` | 云托管 MySQL 内网地址（与 `MYSQL_USERNAME`/`MYSQL_PASSWORD` 配合自动拼装连接串，免手动转义密码；也可直接填 `DATABASE_URL`） | `10.x.x.x:3306` |
+| `MYSQL_USERNAME` | 云托管 MySQL 用户名 | `root` |
+| `MYSQL_PASSWORD` | 云托管 MySQL 密码 | `你的密码` |
+| `MYSQL_DATABASE` | 数据库名（容器启动自动 `CREATE DATABASE IF NOT EXISTS`） | `family_kitchen` |
+| `DATABASE_URL` | 若使用 PostgreSQL 16 或自定义连接串时填写（支持 `postgresql+asyncpg://` 或 `mysql+aiomysql://`） | `可选` |
 | `ADMIN_OPENIDS` | 管理员微信 `openid`（逗号分隔；首次手机打开体验版可在待审批页一键复制） | `oXXXX_your_openid` |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，也可上线后在「家庭」页加密写入） | `sk-xxxx` |
 | `DEEPSEEK_CHAT_MODEL` | 主力结构化与复盘模型 | `deepseek-flash` |
 | `DEEPSEEK_WEB_MODEL` | 原生联网搜索/读链接模型 | `deepseek-flash` |
 | `DEEPSEEK_REASONER_MODEL` | 周菜单规划模型（默认与主力一致） | `deepseek-flash` |
 
-> 容器启动命令会自动执行 `/app/.venv/bin/alembic upgrade head`，平滑完成建表与后续迁移。使用微信云托管时由网关自动注入 `x-wx-openid`，**无需**生成小程序 `AppSecret`，也**无需**备案或配置传统服务器域名。
+> 容器启动命令会自动建库（MySQL 模式）并执行 `/app/.venv/bin/alembic upgrade head`（内置 Serverless 休眠唤醒重试）。上线后管理员在小程序「家庭」页点击 **「一键同步 668+ 道开源菜谱」**，由云端容器直接从 GitHub 拉取并写入内网库，全程无需开启数据库公网访问。使用微信云托管时由网关自动注入 `x-wx-openid`，**无需**生成小程序 `AppSecret`，也**无需**备案或配置传统服务器域名。
 
 ---
 

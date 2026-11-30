@@ -15,11 +15,11 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from app.core.config import get_settings
+from app.core.config import get_settings, normalize_database_url
 
 logger = logging.getLogger(__name__)
 
-# Native PostgreSQL JSONB with automatic SQLite JSON fallback for lightweight offline tests
+# Native PostgreSQL JSONB with automatic MySQL 8.0 / SQLite JSON fallback
 JSONBVariant = JSON().with_variant(JSONB(), "postgresql")
 
 
@@ -29,7 +29,7 @@ class Base(DeclarativeBase):
 
 def build_engine(database_url: str | None = None) -> AsyncEngine:
     settings = get_settings()
-    url = database_url or settings.database_url
+    url = normalize_database_url(database_url) if database_url else settings.effective_database_url
     is_sqlite = url.startswith("sqlite")
 
     engine_kwargs: dict = {
@@ -37,11 +37,13 @@ def build_engine(database_url: str | None = None) -> AsyncEngine:
         "pool_pre_ping": not is_sqlite,
     }
     if not is_sqlite:
-        engine_kwargs["pool_recycle"] = 280
+        engine_kwargs["pool_recycle"] = 240
         engine_kwargs["pool_size"] = 5
         engine_kwargs["max_overflow"] = 10
         if "asyncpg" in url:
             engine_kwargs["connect_args"] = {"timeout": 5}
+        elif "aiomysql" in url:
+            engine_kwargs["connect_args"] = {"connect_timeout": 10}
 
     eng = create_async_engine(url, **engine_kwargs)
 
@@ -67,11 +69,19 @@ def _is_transient_db_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     keywords = (
         "resuming",
+        "waking up",
         "connection does not exist",
         "connection was closed",
         "connection refused",
         "timed out",
         "terminating connection",
+        "lost connection",
+        "gone away",
+        "can't connect to mysql",
+        "(2003,",
+        "(2006,",
+        "(2013,",
+        "(1047,",
     )
     return any(k in msg for k in keywords)
 
