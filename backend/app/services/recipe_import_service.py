@@ -1,12 +1,12 @@
-"""Shared Markdown recipe parser & GitHub in-VPC catalog seeder (HowToCook + CookLikeHOC)."""
+"""Shared Markdown recipe parser & fast Markdown-only CDN/GitHub seeder (HowToCook + CookLikeHOC)."""
 from __future__ import annotations
 
-import io
+import asyncio
 import logging
 import re
-import tempfile
-import zipfile
-from pathlib import Path
+from collections.abc import Callable
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 import httpx
 from sqlalchemy import func, select
@@ -46,6 +46,7 @@ FOLDER_CATEGORY_MAP = {
 }
 
 SKIP_FILENAMES = {"readme.md", "template.md", "summary.md", "index.md", "changelog.md"}
+SKIP_DIR_PARTS = {"tips", "starsystem", "template", "images", "docs", "docker_support", ".github", ".vitepress"}
 
 STAR_RE = re.compile(r"★+")
 TIMER_MIN_RE = re.compile(r"(\d+)\s*(?:分钟|min)")
@@ -56,17 +57,17 @@ AMOUNT_SPLIT_RE = re.compile(
 )
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 
-GITHUB_ARCHIVE_CANDIDATES: dict[str, list[str]] = {
-    "howtocook": [
-        "https://github.com/Anduin2017/HowToCook/archive/refs/heads/master.zip",
-        "https://ghfast.top/https://github.com/Anduin2017/HowToCook/archive/refs/heads/master.zip",
-        "https://gh-proxy.com/https://github.com/Anduin2017/HowToCook/archive/refs/heads/master.zip",
-    ],
-    "cooklikehoc": [
-        "https://github.com/Gar-b-age/CookLikeHOC/archive/refs/heads/main.zip",
-        "https://ghfast.top/https://github.com/Gar-b-age/CookLikeHOC/archive/refs/heads/main.zip",
-        "https://gh-proxy.com/https://github.com/Gar-b-age/CookLikeHOC/archive/refs/heads/main.zip",
-    ],
+REMOTE_REPOS: dict[str, dict[str, str]] = {
+    "howtocook": {
+        "repo": "Anduin2017/HowToCook",
+        "branch": "master",
+        "prefix": "dishes/",
+    },
+    "cooklikehoc": {
+        "repo": "Gar-b-age/CookLikeHOC",
+        "branch": "main",
+        "prefix": "",
+    },
 }
 
 
@@ -140,24 +141,19 @@ def parse_ingredient_line(raw: str) -> dict | None:
     }
 
 
-def parse_markdown_recipe(
-    md_path: Path,
-    root_dir: Path,
-    source_type: str,
-) -> dict | None:
-    text = md_path.read_text(encoding="utf-8", errors="ignore")
+def parse_markdown_text(text: str, rel_path: str, source_type: str) -> dict | None:
     if len(text.strip()) < 40:
         return None
 
-    rel_path = md_path.relative_to(root_dir).as_posix()
-    parent_folder = md_path.parent.name
-    if parent_folder == md_path.stem and md_path.parent.parent != root_dir:
-        parent_folder = md_path.parent.parent.name
+    posix = PurePosixPath(rel_path)
+    parent_folder = posix.parent.name
+    if parent_folder == posix.stem and len(posix.parts) >= 3:
+        parent_folder = posix.parent.parent.name
 
     category = FOLDER_CATEGORY_MAP.get(parent_folder, "家常炒菜")
 
     lines = text.splitlines()
-    title = strip_md_links(md_path.stem)
+    title = strip_md_links(posix.stem)
     for ln in lines[:10]:
         if ln.startswith("# "):
             raw_t = strip_md_links(ln[2:].strip())
@@ -272,17 +268,35 @@ def parse_markdown_recipe(
     }
 
 
+def parse_markdown_recipe(
+    md_path: Path,
+    root_dir: Path,
+    source_type: str,
+) -> dict | None:
+    text = md_path.read_text(encoding="utf-8", errors="ignore")
+    rel_path = md_path.relative_to(root_dir).as_posix()
+    return parse_markdown_text(text, rel_path, source_type)
+
+
+def _should_include_md(rel_path: str, prefix: str = "") -> bool:
+    if not rel_path.lower().endswith(".md"):
+        return False
+    if prefix and not rel_path.startswith(prefix):
+        return False
+    posix = PurePosixPath(rel_path)
+    if posix.name.lower() in SKIP_FILENAMES:
+        return False
+    if any(part.startswith(".") or part in SKIP_DIR_PARTS for part in posix.parts[:-1]):
+        return False
+    return True
+
+
 def scan_repo(repo_dir: Path, source_type: str) -> list[dict]:
     results: list[dict] = []
     search_root = repo_dir / "dishes" if (repo_dir / "dishes").is_dir() else repo_dir
     for md_path in sorted(search_root.rglob("*.md")):
-        if md_path.name.lower() in SKIP_FILENAMES:
-            continue
-        if any(
-            part.startswith(".")
-            or part in ("tips", "starsystem", "template", "images", "docs", "docker_support")
-            for part in md_path.parts
-        ):
+        rel_path = md_path.relative_to(repo_dir).as_posix()
+        if not _should_include_md(rel_path):
             continue
         parsed = parse_markdown_recipe(md_path, repo_dir, source_type)
         if parsed:
@@ -298,6 +312,7 @@ async def upsert_catalog_recipes(db: AsyncSession, records: list[dict]) -> tuple
     )
     existing_map = {r.source_key: r for r in existing_res.scalars().all() if r.source_key}
 
+    batch_ops = 0
     for rec in records:
         existing = existing_map.get(rec["source_key"])
         if existing is None:
@@ -320,57 +335,139 @@ async def upsert_catalog_recipes(db: AsyncSession, records: list[dict]) -> tuple
             ):
                 setattr(existing, field, rec[field])
             updated += 1
+        batch_ops += 1
+        if batch_ops % 100 == 0:
+            await db.commit()
 
     await db.commit()
     return created, updated
 
 
-async def _download_zip_with_fallback(client: httpx.AsyncClient, urls: list[str]) -> bytes:
-    last_error: Exception | None = None
-    for url in urls:
-        try:
-            resp = await client.get(url, follow_redirects=True)
-            resp.raise_for_status()
-            if len(resp.content) > 1024 and resp.content[:2] == b"PK":
-                return resp.content
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Failed downloading %s: %s", url, exc)
-            last_error = exc
-    raise RuntimeError(f"无法从 GitHub 拉取菜谱仓库压缩包: {last_error}")
+def _flatten_jsdelivr_tree(nodes: list[dict], prefix: str = "") -> list[str]:
+    paths: list[str] = []
+    for node in nodes:
+        name = str(node.get("name") or "")
+        full = f"{prefix}/{name}" if prefix else name
+        if node.get("type") == "directory":
+            paths.extend(_flatten_jsdelivr_tree(node.get("files") or [], full))
+        elif node.get("type") == "file":
+            paths.append(full)
+    return paths
 
 
-def _extract_repo_root(zip_bytes: bytes, target_dir: Path) -> Path:
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-        zf.extractall(target_dir)
-    children = [p for p in target_dir.iterdir() if p.is_dir()]
-    return children[0] if len(children) == 1 else target_dir
+async def _fetch_repo_md_paths(client: httpx.AsyncClient, repo: str, branch: str, prefix: str) -> list[str]:
+    # Primary: jsDelivr package tree API (no rate limit, China-friendly CDN, ~100KB JSON)
+    try:
+        r = await client.get(f"https://data.jsdelivr.com/v1/package/gh/{repo}@{branch}", timeout=15.0)
+        r.raise_for_status()
+        data = r.json()
+        all_files = _flatten_jsdelivr_tree(data.get("files") or [])
+        md_files = sorted(p for p in all_files if _should_include_md(p, prefix))
+        if md_files:
+            return md_files
+    except Exception as exc:  # noqa: BLE001
+        print(f"[seed] jsDelivr tree failed for {repo}: {exc}", flush=True)
+
+    # Fallback: GitHub Git Trees API
+    r = await client.get(
+        f"https://api.github.com/repos/{repo}/git/trees/{branch}?recursive=1",
+        headers={"Accept": "application/vnd.github+json"},
+        timeout=15.0,
+    )
+    r.raise_for_status()
+    tree = r.json().get("tree") or []
+    return sorted(
+        item["path"]
+        for item in tree
+        if item.get("type") == "blob" and _should_include_md(str(item.get("path") or ""), prefix)
+    )
+
+
+async def _fetch_single_md(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    repo: str,
+    branch: str,
+    rel_path: str,
+) -> str | None:
+    quoted = quote(rel_path, safe="/")
+    urls = (
+        f"https://cdn.jsdelivr.net/gh/{repo}@{branch}/{quoted}",
+        f"https://fastly.jsdelivr.net/gh/{repo}@{branch}/{quoted}",
+        f"https://raw.githubusercontent.com/{repo}/{branch}/{quoted}",
+    )
+    async with sem:
+        for url in urls:
+            try:
+                resp = await client.get(url, timeout=httpx.Timeout(10.0, connect=6.0))
+                if resp.status_code == 200 and resp.text:
+                    return resp.text
+            except Exception:  # noqa: BLE001
+                continue
+    return None
 
 
 async def seed_open_recipes_from_github(
     db: AsyncSession,
     sources: list[str] | None = None,
+    on_progress: Callable[[str], None] | None = None,
 ) -> dict[str, int | dict[str, int]]:
+    """Downloads ONLY Markdown files (~1.1 MB total, skipping 115+ MB of images) via jsDelivr CDN."""
     selected = sources or ["howtocook", "cooklikehoc"]
     all_records: list[dict] = []
     source_counts: dict[str, int] = {}
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=12.0)) as client:
-        with tempfile.TemporaryDirectory(prefix="kitchen_seed_") as tmp:
-            tmp_path = Path(tmp)
-            for src in selected:
-                urls = GITHUB_ARCHIVE_CANDIDATES.get(src)
-                if not urls:
-                    continue
-                zip_bytes = await _download_zip_with_fallback(client, urls)
-                repo_root = _extract_repo_root(zip_bytes, tmp_path / src)
-                parsed = scan_repo(repo_root, src)
-                source_counts[src] = len(parsed)
-                all_records.extend(parsed)
+    def report(msg: str) -> None:
+        print(f"[seed] {msg}", flush=True)
+        if on_progress:
+            on_progress(msg)
 
+    sem = asyncio.Semaphore(24)
+    limits = httpx.Limits(max_connections=30, max_keepalive_connections=20)
+    async with httpx.AsyncClient(limits=limits, follow_redirects=True) as client:
+        for src in selected:
+            meta = REMOTE_REPOS.get(src)
+            if not meta:
+                continue
+            repo, branch, prefix = meta["repo"], meta["branch"], meta["prefix"]
+            report(f"正在获取 {src} 菜谱目录...")
+            md_paths = await _fetch_repo_md_paths(client, repo, branch, prefix)
+            report(f"正在并发拉取 {src}（共 {len(md_paths)} 篇纯文本菜谱）...")
+
+            total_files = len(md_paths)
+            done = 0
+
+            async def _fetch_and_parse(
+                path: str,
+                _repo: str = repo,
+                _branch: str = branch,
+                _src: str = src,
+                _total: int = total_files,
+            ) -> dict | None:
+                nonlocal done
+                text = await _fetch_single_md(client, sem, _repo, _branch, path)
+                done += 1
+                if done % 80 == 0 or done == _total:
+                    report(f"正在拉取 {_src}：{done}/{_total}")
+                if not text:
+                    return None
+                return parse_markdown_text(text, path, _src)
+
+            results = await asyncio.gather(*(_fetch_and_parse(p) for p in md_paths))
+            valid = [r for r in results if r is not None]
+            source_counts[src] = len(valid)
+            all_records.extend(valid)
+            report(f"{src} 解析完成：{len(valid)} 道有效菜谱")
+
+    if not all_records:
+        raise RuntimeError("未能拉取到任何开源菜谱，请检查云端出网连接后重试")
+
+    report(f"正在写入数据库（共 {len(all_records)} 道菜谱）...")
     created, updated = await upsert_catalog_recipes(db, all_records)
     total_catalog = int(
         (await db.execute(select(func.count(Recipe.id)).where(Recipe.household_id.is_(None)))).scalar() or 0
     )
+    report(f"同步完成：新增 {created}，更新 {updated}，总计 {total_catalog} 道")
     return {
         "created": created,
         "updated": updated,

@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/household", tags=["household"])
 
 _seed_state: dict[str, object] = {
     "status": "idle",  # idle | running | succeeded | failed
+    "progress": "",
     "created": 0,
     "updated": 0,
     "total_catalog": 0,
@@ -133,19 +134,25 @@ async def upsert_household_ai_config(
 
 
 async def _run_github_seed_job() -> None:
+    def _on_progress(msg: str) -> None:
+        _seed_state["progress"] = msg
+        _seed_state["updated_at"] = datetime.now(UTC).isoformat()
+
     _seed_state.update(
         {
             "status": "running",
+            "progress": "开始拉取开源菜谱...",
             "error": "",
             "updated_at": datetime.now(UTC).isoformat(),
         }
     )
     try:
         async with AsyncSessionLocal() as db:
-            res = await seed_open_recipes_from_github(db)
+            res = await seed_open_recipes_from_github(db, on_progress=_on_progress)
         _seed_state.update(
             {
                 "status": "succeeded",
+                "progress": f"同步完成，共 {res.get('total_catalog', 0)} 道菜谱",
                 "created": res.get("created", 0),
                 "updated": res.get("updated", 0),
                 "total_catalog": res.get("total_catalog", 0),
@@ -154,9 +161,11 @@ async def _run_github_seed_job() -> None:
             }
         )
     except Exception as exc:  # noqa: BLE001
+        print(f"[seed] FAILED: {exc}", flush=True)
         _seed_state.update(
             {
                 "status": "failed",
+                "progress": "同步失败",
                 "error": str(exc),
                 "updated_at": datetime.now(UTC).isoformat(),
             }
