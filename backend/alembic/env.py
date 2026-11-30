@@ -48,7 +48,9 @@ async def _ensure_mysql_database(raw_url: str) -> None:
     db_name = parsed.database
     if not re.fullmatch(r"[A-Za-z0-9_-]+", db_name):
         return
-    server_url = parsed.set(database=None)
+    # Note: in SQLAlchemy 2.0, URL.set(database=None) leaves database unchanged;
+    # connect to built-in `information_schema` to run CREATE DATABASE IF NOT EXISTS.
+    server_url = parsed.set(database="information_schema")
     admin_engine = create_async_engine(
         server_url,
         poolclass=pool.NullPool,

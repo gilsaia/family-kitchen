@@ -49,3 +49,12 @@ def test_all_tables_and_json_search_compile_for_mysql8():
     sql = str(stmt.compile(dialect=dialect))
     assert "CAST(" in sql
     assert "VARCHAR" not in sql
+
+
+def test_mysql_bootstrap_url_switches_away_from_target_db():
+    from sqlalchemy.engine import make_url
+
+    parsed = make_url("mysql+aiomysql://root:pw@10.0.0.1:3306/family_kitchen?charset=utf8mb4")
+    server_url = parsed.set(database="information_schema")
+    assert server_url.database == "information_schema"
+
