@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agent, household, meal_plans, pantry, recipes, shopping, users
+from app.api import agent, feedback, household, meal_plans, pantry, recipes, shopping, users
 from app.core.config import get_settings
 from app.core.database import verify_database_connection
 
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(shopping.router)
     app.include_router(pantry.router)
     app.include_router(agent.router)
+    app.include_router(feedback.router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

@@ -280,3 +280,29 @@ class PantryItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
+
+
+class FeedbackMessage(Base):
+    """Household tester feedback & bug report board (private to approved household members)."""
+
+    __tablename__ = "feedback_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    household_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("households.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    author_nickname: Mapped[str] = mapped_column(String(64), default="家庭成员", nullable=False)
+    # bug | idea | recipe
+    category: Mapped[str] = mapped_column(String(16), default="bug", index=True, nullable=False)
+    page_hint: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # open | done | wontfix
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True, nullable=False)
+    admin_reply: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )

@@ -5,7 +5,7 @@
     @tap="close"
   >
     <view
-      style="background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 28rpx 44rpx; display: flex; flex-direction: column; gap: 24rpx;"
+      style="background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 28rpx 44rpx; display: flex; flex-direction: column; gap: 22rpx;"
       @tap.stop
     >
       <!-- Header -->
@@ -24,6 +24,25 @@
         </view>
       </view>
 
+      <!-- Existing Plans for This Dish (1-Tap Remove!) -->
+      <view
+        v-if="existingForRecipe.length"
+        style="background: #eaf5ee; border-radius: 18rpx; padding: 14rpx 18rpx; display: flex; flex-direction: column; gap: 10rpx;"
+      >
+        <text style="font-size: 22rpx; font-weight: 600; color: #3e8e63;">这道菜近期已排（点 × 可直接移出）：</text>
+        <view style="display: flex; flex-wrap: wrap; gap: 10rpx;">
+          <view
+            v-for="p in existingForRecipe"
+            :key="p.id"
+            style="display: inline-flex; align-items: center; gap: 8rpx; background: #fff; color: #2b241e; padding: 6rpx 14rpx; border-radius: 999rpx; font-size: 22rpx; border: 2rpx solid #cce4d5;"
+            @tap="quickRemoveExisting(p.id)"
+          >
+            <text>{{ formatShortDate(p.plan_date) }} {{ mealText(p.meal_type) }}</text>
+            <text style="color: #d95d39; font-weight: 700;">×</text>
+          </view>
+        </view>
+      </view>
+
       <!-- Quick 7-Day Date Strip -->
       <view style="display: flex; flex-direction: column; gap: 12rpx;">
         <view style="display: flex; justify-content: space-between; align-items: center;">
@@ -38,12 +57,16 @@
           <view
             v-for="day in quickDays"
             :key="day.dateStr"
-            style="padding: 14rpx 4rpx; border-radius: 18rpx; text-align: center; border: 2rpx solid #efe7dc;"
+            style="padding: 12rpx 4rpx; border-radius: 18rpx; text-align: center; border: 2rpx solid #efe7dc;"
             :style="selectedDate === day.dateStr ? 'background:#d95d39;color:#fff;border-color:#d95d39;' : 'background:#faf7f2;color:#2b241e;'"
             @tap="selectedDate = day.dateStr"
           >
             <view style="font-size: 20rpx; opacity: 0.85;">{{ day.topLabel }}</view>
             <view style="font-size: 24rpx; font-weight: 700; margin-top: 4rpx;">{{ day.bottomLabel }}</view>
+            <view
+              style="width: 8rpx; height: 8rpx; border-radius: 999rpx; margin: 4rpx auto 0;"
+              :style="{ background: hasPlanOn(day.dateStr) ? (selectedDate === day.dateStr ? '#fff' : '#3e8e63') : 'transparent' }"
+            ></view>
           </view>
         </view>
       </view>
@@ -74,7 +97,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { kitchenApi } from "@/api/kitchen";
+import { kitchenApi, type MealPlan } from "@/api/kitchen";
 
 const props = defineProps<{
   visible: boolean;
@@ -94,9 +117,14 @@ function formatDate(d: Date): string {
 
 const today = new Date();
 const todayStr = formatDate(today);
+const end14 = new Date(today);
+end14.setDate(today.getDate() + 13);
+const end14Str = formatDate(end14);
+
 const selectedDate = ref(todayStr);
 const selectedMeal = ref<"breakfast" | "lunch" | "dinner">("dinner");
 const submitting = ref(false);
+const existingPlans = ref<MealPlan[]>([]);
 
 const mealOptions = [
   { value: "breakfast" as const, label: "🌅 早餐" },
@@ -116,23 +144,48 @@ const quickDays = computed(() => {
   });
 });
 
-const mealLabel = computed(() =>
-  selectedMeal.value === "breakfast" ? "早餐" : selectedMeal.value === "lunch" ? "午餐" : "晚餐"
+const existingForRecipe = computed(() =>
+  existingPlans.value.filter((p) => p.recipe_id === props.recipeId)
 );
 
-const shortDateLabel = computed(() => {
-  if (selectedDate.value === todayStr) return "今天";
-  const parts = selectedDate.value.split("-");
-  if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`;
-  return selectedDate.value;
-});
+function hasPlanOn(dateStr: string) {
+  return existingForRecipe.value.some((p) => p.plan_date === dateStr);
+}
+
+function mealText(mt: string) {
+  return mt === "breakfast" ? "早餐" : mt === "lunch" ? "午餐" : "晚餐";
+}
+
+function formatShortDate(dateStr: string) {
+  if (dateStr === todayStr) return "今天";
+  const parts = dateStr.split("-");
+  return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dateStr;
+}
+
+const mealLabel = computed(() => mealText(selectedMeal.value));
+const shortDateLabel = computed(() => formatShortDate(selectedDate.value));
+
+async function loadExisting() {
+  try {
+    existingPlans.value = await kitchenApi.listMealPlans(todayStr, end14Str);
+  } catch {
+    existingPlans.value = [];
+  }
+}
 
 watch(
   () => props.visible,
   (val) => {
     if (val) {
-      const remembered = props.defaultDate || uni.getStorageSync("target_plan_date") || todayStr;
-      selectedDate.value = remembered;
+      // Only honor one-shot jump date from menu tab; normal recipe browsing always defaults cleanly to today
+      const jumpDate = uni.getStorageSync("menu_jump_date");
+      if (jumpDate) {
+        selectedDate.value = jumpDate;
+        uni.removeStorageSync("menu_jump_date");
+      } else {
+        selectedDate.value = props.defaultDate || todayStr;
+      }
+      loadExisting();
     }
   }
 );
@@ -146,6 +199,16 @@ function close() {
   emit("update:visible", false);
 }
 
+async function quickRemoveExisting(planId: number) {
+  try {
+    await kitchenApi.deleteMealPlan(planId);
+    existingPlans.value = existingPlans.value.filter((p) => p.id !== planId);
+    uni.showToast({ title: "已从菜单移出", icon: "none" });
+  } catch (err: any) {
+    uni.showToast({ title: err?.message || "移出失败", icon: "none" });
+  }
+}
+
 async function confirmAdd() {
   if (submitting.value || !props.recipeId) return;
   submitting.value = true;
@@ -155,7 +218,6 @@ async function confirmAdd() {
       meal_type: selectedMeal.value,
       recipe_id: props.recipeId,
     });
-    uni.setStorageSync("target_plan_date", selectedDate.value);
     uni.showToast({
       title: `已加入 ${shortDateLabel.value}${mealLabel.value}`,
       icon: "success",

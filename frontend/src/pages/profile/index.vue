@@ -21,6 +21,24 @@
       </view>
     </view>
 
+    <!-- Tester Feedback & Bug Report Board Entry (All Approved Members) -->
+    <view
+      class="card"
+      style="display: flex; justify-content: space-between; align-items: center; gap: 16rpx;"
+      @tap="openFeedback"
+    >
+      <view style="flex: 1;">
+        <view style="font-size: 28rpx; font-weight: 700;">💬 吐槽与 Bug 反馈板</view>
+        <view style="font-size: 22rpx; color: #7e7267; margin-top: 6rpx;">
+          报 Bug、提建议或许愿想吃的菜，大家都能看到进度
+        </view>
+      </view>
+      <view style="display: flex; align-items: center; gap: 10rpx; flex-shrink: 0;">
+        <text v-if="feedbackOpenCount > 0" class="badge-primary">{{ feedbackOpenCount }} 待处理</text>
+        <text style="font-size: 28rpx; color: #7e7267;">›</text>
+      </view>
+    </view>
+
     <!-- Admin BYOK Household DeepSeek Key Config -->
     <view v-if="userStore.isAdmin" class="card" style="display: flex; flex-direction: column; gap: 16rpx;">
       <view style="display: flex; justify-content: space-between; align-items: center;">
@@ -114,10 +132,17 @@ const members = ref<UserProfile[]>([]);
 const aiCfg = ref<{ has_api_key: boolean; key_hint: string } | null>(null);
 const newApiKey = ref("");
 const seeding = ref(false);
+const feedbackOpenCount = ref(0);
 
 async function loadData() {
   const ok = await userStore.ensureAuthenticated();
   if (!ok) return;
+  try {
+    const fb = await kitchenApi.listFeedback();
+    feedbackOpenCount.value = fb.open_count;
+  } catch {
+    feedbackOpenCount.value = 0;
+  }
   if (userStore.isAdmin) {
     pendingUsers.value = await kitchenApi.listPendingUsers();
     members.value = await kitchenApi.listUsers();
@@ -159,6 +184,10 @@ async function toggleAi(m: UserProfile) {
 
 function openAi() {
   uni.switchTab({ url: "/pages/ai/index" });
+}
+
+function openFeedback() {
+  uni.navigateTo({ url: "/pages/feedback/index" });
 }
 
 async function syncOpenRecipes() {

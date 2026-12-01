@@ -9,7 +9,7 @@
     {
       "path": "pages/menu/index",
       "style": {
-        "navigationBarTitleText": "我家厨房"
+        "navigationBarTitleText": "胡闹厨房"
       }
     },
     {
@@ -53,11 +53,17 @@
       "style": {
         "navigationBarTitleText": "等待入家审批"
       }
+    },
+    {
+      "path": "pages/feedback/index",
+      "style": {
+        "navigationBarTitleText": "吐槽与 Bug 反馈板"
+      }
     }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "我家厨房",
+    "navigationBarTitleText": "胡闹厨房",
     "navigationBarBackgroundColor": "#FAF7F2",
     "backgroundColor": "#FAF7F2"
   },

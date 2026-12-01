@@ -83,6 +83,18 @@
       </view>
     </view>
 
+    <view
+      v-if="recipe.stage !== 'catalog'"
+      style="text-align: center; padding: 12rpx 0 24rpx;"
+    >
+      <text
+        style="font-size: 24rpx; color: #d95d39; background: #fdeee8; padding: 14rpx 32rpx; border-radius: 999rpx;"
+        @tap="confirmDeleteRecipe"
+      >
+        🗑 删除这道家庭菜谱
+      </text>
+    </view>
+
     <AddToPlanModal
       v-model:visible="planModalVisible"
       :recipe-id="recipe.id"
@@ -122,6 +134,25 @@ function previewImage(url: string) {
   uni.previewImage({
     current: url,
     urls: allUrls.length ? allUrls : [url],
+  });
+}
+
+function confirmDeleteRecipe() {
+  if (!recipe.value) return;
+  uni.showModal({
+    title: "删除菜谱",
+    content: `确定要删除「${recipe.value.title}」吗？`,
+    confirmColor: "#d95d39",
+    success: async (res) => {
+      if (!res.confirm || !recipe.value) return;
+      try {
+        await kitchenApi.deleteRecipe(recipe.value.id);
+        uni.showToast({ title: "已删除菜谱", icon: "success" });
+        setTimeout(() => uni.navigateBack(), 450);
+      } catch (e: any) {
+        uni.showToast({ title: e?.message || "删除失败", icon: "none" });
+      }
+    },
   });
 }
 </script>

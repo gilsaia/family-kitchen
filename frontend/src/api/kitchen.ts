@@ -102,6 +102,20 @@ export interface AgentTask {
   total_tokens: number;
 }
 
+export interface FeedbackMessage {
+  id: number;
+  household_id: number;
+  user_id?: number | null;
+  author_nickname: string;
+  category: "bug" | "idea" | "recipe";
+  page_hint: string;
+  content: string;
+  status: "open" | "done" | "wontfix";
+  admin_reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export const kitchenApi = {
   // Users & Approval
   getMe: () => apiRequest<UserProfile>({ path: "/api/users/me" }),
@@ -156,6 +170,16 @@ export const kitchenApi = {
     });
   },
   getRecipe: (id: number) => apiRequest<Recipe>({ path: `/api/recipes/${id}` }),
+  createRecipe: (data: {
+    title: string;
+    category: string;
+    stage?: "candidate" | "house";
+    prep_minutes?: number;
+    ingredients?: Array<{ name: string; amount?: string }>;
+    steps?: Array<{ order: number; title: string; detail: string; timer_sec?: number }>;
+    family_notes?: string;
+  }) => apiRequest<Recipe>({ path: "/api/recipes", method: "POST", data }),
+  deleteRecipe: (id: number) => apiRequest<void>({ path: `/api/recipes/${id}`, method: "DELETE" }),
   forkRecipe: (id: number, targetStage: "candidate" | "house" = "candidate") =>
     apiRequest<Recipe>({ path: `/api/recipes/${id}/fork?target_stage=${targetStage}`, method: "POST" }),
   createCookingLog: (id: number, data: { rating: number; feedback: string }) =>
@@ -166,6 +190,8 @@ export const kitchenApi = {
     apiRequest<MealPlan[]>({ path: `/api/meal-plans?start_date=${startDate}&end_date=${endDate}` }),
   addMealPlan: (data: { plan_date: string; meal_type: string; recipe_id: number; servings?: number }) =>
     apiRequest<MealPlan>({ path: "/api/meal-plans", method: "POST", data }),
+  updateMealPlan: (id: number, data: { plan_date?: string; meal_type?: string; status?: string }) =>
+    apiRequest<MealPlan>({ path: `/api/meal-plans/${id}`, method: "PATCH", data }),
   deleteMealPlan: (id: number) => apiRequest<void>({ path: `/api/meal-plans/${id}`, method: "DELETE" }),
   randomPick: (data: { plan_date?: string; count?: number }) =>
     apiRequest<Recipe[]>({ path: "/api/meal-plans/random-pick", method: "POST", data }),
@@ -206,4 +232,12 @@ export const kitchenApi = {
       method: "POST",
       data: { target_stage: targetStage },
     }),
+
+  // Feedback / Guestbook Board
+  listFeedback: () => apiRequest<{ open_count: number; items: FeedbackMessage[] }>({ path: "/api/feedback" }),
+  createFeedback: (data: { category: "bug" | "idea" | "recipe"; page_hint?: string; content: string }) =>
+    apiRequest<FeedbackMessage>({ path: "/api/feedback", method: "POST", data }),
+  updateFeedback: (id: number, data: { status?: "open" | "done" | "wontfix"; admin_reply?: string }) =>
+    apiRequest<FeedbackMessage>({ path: `/api/feedback/${id}`, method: "PATCH", data }),
+  deleteFeedback: (id: number) => apiRequest<void>({ path: `/api/feedback/${id}`, method: "DELETE" }),
 };

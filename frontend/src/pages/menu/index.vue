@@ -105,7 +105,7 @@
       <view class="btn-primary" style="margin-top: 28rpx;" @tap="handleRandomPick">🎲 给这天随机选一道</view>
     </view>
 
-    <!-- Dish Cards with Left Accent Bar -->
+    <!-- Dish Cards with Optional Thumbnail, Quick Move & Remove -->
     <view
       v-for="item in displayedPlans"
       :key="item.id"
@@ -113,6 +113,13 @@
       @tap="openDetail(item.recipe.id)"
     >
       <view style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx;">
+        <image
+          v-if="item.recipe.cover_url"
+          :src="item.recipe.cover_url"
+          mode="aspectFill"
+          lazy-load
+          style="width: 104rpx; height: 104rpx; border-radius: 18rpx; flex-shrink: 0; background: #faf7f2;"
+        />
         <view style="flex: 1; min-width: 0;">
           <view style="display: flex; align-items: center; gap: 12rpx;">
             <view
@@ -130,18 +137,32 @@
         <view class="btn-soft" style="flex-shrink: 0;" @tap.stop="openCookMode(item.recipe.id)">做这道</view>
       </view>
       <view
-        style="margin-top: 20rpx; padding-top: 16rpx; border-top: 2rpx solid #efe7dc; display: flex; justify-content: space-between; align-items: center;"
+        style="margin-top: 20rpx; padding-top: 16rpx; border-top: 2rpx solid #efe7dc; display: flex; justify-content: space-between; align-items: center; gap: 12rpx;"
       >
         <text
           v-if="item.recipe.key_points?.length"
-          style="font-size: 24rpx; color: #c48319; flex: 1; padding-right: 16rpx;"
+          style="font-size: 24rpx; color: #c48319; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
         >
           💡 {{ item.recipe.key_points[0] }}
         </text>
-        <text v-else style="font-size: 24rpx; color: #7e7267; flex: 1; padding-right: 16rpx;">
+        <text v-else style="font-size: 24rpx; color: #7e7267; flex: 1;">
           点击查看完整用料与步骤
         </text>
-        <text style="font-size: 24rpx; color: #7e7267; flex-shrink: 0;" @tap.stop="removePlan(item.id)">移出</text>
+        <view style="display: flex; align-items: center; gap: 12rpx; flex-shrink: 0;" @tap.stop>
+          <picker mode="date" :value="item.plan_date" @change="(e: any) => movePlanDate(item.id, e)">
+            <text
+              style="font-size: 22rpx; color: #7e7267; background: #faf7f2; padding: 6rpx 16rpx; border-radius: 999rpx; border: 2rpx solid #efe7dc;"
+            >
+              换天
+            </text>
+          </picker>
+          <text
+            style="font-size: 22rpx; color: #d95d39; background: #fdeee8; padding: 6rpx 16rpx; border-radius: 999rpx; font-weight: 600;"
+            @tap.stop="removePlan(item.id)"
+          >
+            移出
+          </text>
+        </view>
       </view>
     </view>
   </view>
@@ -267,6 +288,14 @@ async function removePlan(id: number) {
   await loadPlans();
 }
 
+async function movePlanDate(id: number, e: any) {
+  const newDate = e?.detail?.value;
+  if (!newDate) return;
+  await kitchenApi.updateMealPlan(id, { plan_date: newDate });
+  uni.showToast({ title: `已改期到 ${newDate.slice(5)}`, icon: "success" });
+  await loadPlans();
+}
+
 async function generateWindowShopping() {
   await kitchenApi.generateShopping({
     start_date: windowStartStr.value,
@@ -277,7 +306,9 @@ async function generateWindowShopping() {
 }
 
 function goRecipes() {
-  uni.setStorageSync("target_plan_date", selectedDate.value);
+  if (selectedDate.value !== todayStr) {
+    uni.setStorageSync("menu_jump_date", selectedDate.value);
+  }
   uni.switchTab({ url: "/pages/recipes/index" });
 }
 function goAi() {

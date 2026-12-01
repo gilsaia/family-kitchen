@@ -1,6 +1,7 @@
 from app.models.entities import (
     AgentTask,
     CookingLog,
+    FeedbackMessage,
     Household,
     HouseholdAIConfig,
     HouseholdMember,
@@ -14,6 +15,7 @@ from app.models.entities import (
 __all__ = [
     "AgentTask",
     "CookingLog",
+    "FeedbackMessage",
     "Household",
     "HouseholdAIConfig",
     "HouseholdMember",
