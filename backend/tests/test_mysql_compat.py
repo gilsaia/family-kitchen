@@ -58,3 +58,31 @@ def test_mysql_bootstrap_url_switches_away_from_target_db():
     server_url = parsed.set(database="information_schema")
     assert server_url.database == "information_schema"
 
+
+def test_markdown_recipe_image_url_resolution():
+    from app.services.recipe_import_service import parse_markdown_text, resolve_recipe_image_url
+
+    url1 = resolve_recipe_image_url("./成品.jpg", "dishes/aquatic/清蒸鲈鱼/清蒸鲈鱼.md", "howtocook")
+    assert url1 is not None and url1.startswith("https://cdn.jsdelivr.net/gh/Anduin2017/HowToCook@master/dishes/aquatic/")
+
+    url2 = resolve_recipe_image_url("../images/番茄鸡蛋面.jpg", "主食/番茄鸡蛋面.md", "cooklikehoc")
+    assert url2 is not None and url2.startswith("https://cdn.jsdelivr.net/gh/Gar-b-age/CookLikeHOC@main/images/")
+
+    md = """# 清蒸鲈鱼的做法
+
+![清蒸鲈鱼-预览图](./成品.jpg)
+
+## 必备原料和工具
+- 鲈鱼 1条
+
+## 操作
+- 改刀抹盐腌制 10 分钟
+![改刀](./改刀.jpg)
+- 上锅大火蒸 8 分钟出锅
+"""
+    rec = parse_markdown_text(md, "dishes/aquatic/清蒸鲈鱼/清蒸鲈鱼.md", "howtocook")
+    assert rec is not None
+    assert rec["cover_url"] and "HowToCook@master" in rec["cover_url"]
+    assert rec["steps"][0].get("image_url") and "HowToCook@master" in rec["steps"][0]["image_url"]
+
+

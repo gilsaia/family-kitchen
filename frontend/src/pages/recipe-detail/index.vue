@@ -1,7 +1,14 @@
 <template>
   <view v-if="recipe" class="page-wrap">
     <view class="magazine-card">
-      <view class="magazine-accent"></view>
+      <image
+        v-if="recipe.cover_url"
+        :src="recipe.cover_url"
+        mode="aspectFill"
+        style="width: 100%; height: 360rpx; display: block; background: #faf7f2;"
+        @tap="previewImage(recipe.cover_url)"
+      />
+      <view v-else class="magazine-accent"></view>
       <view style="padding: 30rpx;">
         <view style="display: flex; justify-content: space-between; align-items: center;">
           <text style="font-size: 38rpx; font-weight: 700;">{{ recipe.title }}</text>
@@ -12,7 +19,7 @@
         </view>
         <view style="display: flex; gap: 16rpx; margin-top: 26rpx;">
           <view class="btn-primary" style="flex: 1;" @tap="openCookMode">🔥 进入烹饪模式</view>
-          <view class="btn-soft" @tap="addToToday">+ 今日菜单</view>
+          <view class="btn-soft" @tap="planModalVisible = true">+ 加入菜单</view>
         </view>
       </view>
     </view>
@@ -49,6 +56,14 @@
         <view style="flex: 1;">
           <view style="font-weight: 700; font-size: 28rpx;">{{ st.title }}</view>
           <view style="font-size: 26rpx; color: #7e7267; margin-top: 6rpx;">{{ st.detail }}</view>
+          <image
+            v-if="st.image_url"
+            :src="st.image_url"
+            mode="widthFix"
+            lazy-load
+            style="width: 100%; border-radius: 16rpx; margin-top: 14rpx; display: block; background: #faf7f2;"
+            @tap="previewImage(st.image_url)"
+          />
         </view>
       </view>
     </view>
@@ -67,6 +82,12 @@
         <text>{{ log.feedback }}</text>
       </view>
     </view>
+
+    <AddToPlanModal
+      v-model:visible="planModalVisible"
+      :recipe-id="recipe.id"
+      :recipe-title="recipe.title"
+    />
   </view>
 </template>
 
@@ -74,9 +95,11 @@
 import { ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { kitchenApi, type Recipe } from "@/api/kitchen";
+import AddToPlanModal from "@/components/AddToPlanModal.vue";
 
 const recipe = ref<Recipe | null>(null);
 const recipeId = ref(0);
+const planModalVisible = ref(false);
 
 onLoad(async (opts: any) => {
   recipeId.value = Number(opts?.id || 0);
@@ -89,10 +112,16 @@ function openCookMode() {
   uni.navigateTo({ url: `/pages/cook-mode/index?id=${recipeId.value}` });
 }
 
-async function addToToday() {
-  const d = new Date();
-  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  await kitchenApi.addMealPlan({ plan_date: today, meal_type: "dinner", recipe_id: recipeId.value });
-  uni.showToast({ title: "已加入今日菜单", icon: "success" });
+function previewImage(url: string) {
+  if (!url || !recipe.value) return;
+  const allUrls: string[] = [];
+  if (recipe.value.cover_url) allUrls.push(recipe.value.cover_url);
+  for (const st of recipe.value.steps || []) {
+    if (st.image_url && !allUrls.includes(st.image_url)) allUrls.push(st.image_url);
+  }
+  uni.previewImage({
+    current: url,
+    urls: allUrls.length ? allUrls : [url],
+  });
 }
 </script>

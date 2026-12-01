@@ -21,6 +21,7 @@ class StepItem(BaseModel):
     title: str = Field(..., min_length=1, max_length=128)
     detail: str = Field(..., min_length=1)
     timer_sec: int = Field(default=0, ge=0)
+    image_url: str | None = Field(default=None, max_length=512)
 
 
 # ---- Users & Household ----

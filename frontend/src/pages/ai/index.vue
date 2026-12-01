@@ -118,9 +118,9 @@
               v-if="rec.matched_local_recipe_id"
               class="btn-primary"
               style="flex: 1; padding: 12rpx;"
-              @tap="addLocalToToday(rec.matched_local_recipe_id, rec.title)"
+              @tap="openPlanPicker(rec.matched_local_recipe_id, rec.title)"
             >
-              + 加入今日菜单
+              + 加入菜单
             </view>
             <view
               v-else
@@ -302,6 +302,12 @@
         </view>
       </view>
     </template>
+
+    <AddToPlanModal
+      v-model:visible="planModalVisible"
+      :recipe-id="pickingRecipe.id"
+      :recipe-title="pickingRecipe.title"
+    />
   </view>
 </template>
 
@@ -310,8 +316,11 @@ import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { kitchenApi, type AgentTask } from "@/api/kitchen";
 import { useUserStore } from "@/stores/user";
+import AddToPlanModal from "@/components/AddToPlanModal.vue";
 
 const userStore = useUserStore();
+const planModalVisible = ref(false);
+const pickingRecipe = ref<{ id: number; title: string }>({ id: 0, title: "" });
 const researchTopic = ref("");
 const fridgeInput = ref("");
 const weekPref = ref("");
@@ -400,11 +409,9 @@ async function openLocalRecipe(id: number) {
   uni.navigateTo({ url: `/pages/recipe-detail/index?id=${id}` });
 }
 
-async function addLocalToToday(id: number, title: string) {
-  const d = new Date();
-  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  await kitchenApi.addMealPlan({ plan_date: today, meal_type: "dinner", recipe_id: id });
-  uni.showToast({ title: `已加入今日：${title}`, icon: "success" });
+function openPlanPicker(id: number, title: string) {
+  pickingRecipe.value = { id, title };
+  planModalVisible.value = true;
 }
 
 async function submitFridgePlan() {

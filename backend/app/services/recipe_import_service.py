@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import posixpath
 import re
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
@@ -56,6 +57,7 @@ AMOUNT_SPLIT_RE = re.compile(
     r"^(?P<name>[^:：\d（(]+?)\s*(?:[:：\s]+(?P<amount>\d+(?:\.\d+)?(?:\s*[-~～]\s*\d+(?:\.\d+)?)?\s*[a-zA-Z\u4e00-\u9fa5/%]*|适量|少许|半[个根勺碗块片]|一[个根勺碗块片把盒袋]|[几数][个根片瓣段])?)?(?:\s*[（(](?P<note>[^）)]+)[）)])?$"
 )
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+MD_IMAGE_RE = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\)")
 
 REMOTE_REPOS: dict[str, dict[str, str]] = {
     "howtocook": {
@@ -69,6 +71,37 @@ REMOTE_REPOS: dict[str, dict[str, str]] = {
         "prefix": "",
     },
 }
+
+
+def resolve_recipe_image_url(raw_src: str, rel_path: str, source_type: str) -> str | None:
+    src = raw_src.strip().strip("<>")
+    if not src or src.startswith("data:"):
+        return None
+    if src.startswith("https://"):
+        return src[:512]
+    if src.startswith("http://"):
+        return ("https://" + src[len("http://") :])[:512]
+
+    meta = REMOTE_REPOS.get(source_type)
+    if not meta:
+        return None
+    parent_dir = str(PurePosixPath(rel_path).parent)
+    if parent_dir == ".":
+        parent_dir = ""
+    normalized = posixpath.normpath(posixpath.join(parent_dir, src)).lstrip("/")
+    if normalized.startswith(".."):
+        return None
+    quoted = quote(normalized, safe="/")
+    return f"https://cdn.jsdelivr.net/gh/{meta['repo']}@{meta['branch']}/{quoted}"[:512]
+
+
+def _extract_images_from_line(line: str, rel_path: str, source_type: str) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    for m in MD_IMAGE_RE.finditer(line):
+        url = resolve_recipe_image_url(m.group("src"), rel_path, source_type)
+        if url:
+            found.append((m.group("alt").strip(), url))
+    return found
 
 
 def strip_md_links(text: str) -> str:
@@ -184,11 +217,19 @@ def parse_markdown_text(text: str, rel_path: str, source_type: str) -> dict | No
     ing_index: dict[str, int] = {}
     steps: list[dict] = []
     key_points: list[str] = []
+    intro_images: list[str] = []
+    all_images: list[tuple[str, str]] = []
+
+    for ln in sections.get("_intro", []):
+        for alt, img_url in _extract_images_from_line(ln, rel_path, source_type):
+            intro_images.append(img_url)
+            all_images.append((alt, img_url))
 
     for sec_name, sec_lines in sections.items():
         lower_sec = sec_name.lower()
         if any(k in lower_sec for k in ("原料", "配料", "食材", "计算", "准备", "用料", "材料")):
             for ln in sec_lines:
+                all_images.extend(_extract_images_from_line(ln, rel_path, source_type))
                 bm = BULLET_RE.match(ln)
                 if not bm:
                     continue
@@ -205,33 +246,58 @@ def parse_markdown_text(text: str, rel_path: str, source_type: str) -> dict | No
                         ingredients[ing_index[key_name]]["note"] = parsed["note"]
         elif any(k in lower_sec for k in ("操作", "步骤", "做法", "制作", "烹饪", "流程")):
             for ln in sec_lines:
+                line_imgs = _extract_images_from_line(ln, rel_path, source_type)
+                all_images.extend(line_imgs)
+                step_img_url = line_imgs[0][1] if line_imgs else None
+
                 bm = BULLET_RE.match(ln)
                 content = bm.group(1).strip() if bm else ln.strip()
                 content = re.sub(r"^\d+[.、)]\s*", "", content).strip()
-                content = strip_md_links(re.sub(r"!\[[^\]]*\]\([^)]+\)", "", content)).strip()
+                content = strip_md_links(MD_IMAGE_RE.sub("", content)).strip()
                 if not content or content.startswith(">") or content.startswith("#"):
+                    # Standalone image line right after a step attaches to that step
+                    if step_img_url and steps and not steps[-1].get("image_url"):
+                        steps[-1]["image_url"] = step_img_url
                     continue
                 if len(content) < 4:
+                    if step_img_url and steps and not steps[-1].get("image_url"):
+                        steps[-1]["image_url"] = step_img_url
                     continue
                 short_title = re.split(r"[，。；：,:;]", content)[0][:18]
-                steps.append(
-                    {
-                        "order": len(steps) + 1,
-                        "title": short_title or f"步骤 {len(steps) + 1}",
-                        "detail": content,
-                        "timer_sec": extract_timer_seconds(content),
-                    }
-                )
+                step_obj: dict = {
+                    "order": len(steps) + 1,
+                    "title": short_title or f"步骤 {len(steps) + 1}",
+                    "detail": content,
+                    "timer_sec": extract_timer_seconds(content),
+                }
+                if step_img_url:
+                    step_obj["image_url"] = step_img_url
+                steps.append(step_obj)
         elif any(k in lower_sec for k in ("附加", "注意", "贴士", "技巧", "关键", "说明")):
             for ln in sec_lines:
+                all_images.extend(_extract_images_from_line(ln, rel_path, source_type))
                 bm = BULLET_RE.match(ln)
                 content = bm.group(1).strip() if bm else ln.strip()
-                content = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", content).strip()
+                content = MD_IMAGE_RE.sub("", content).strip()
                 if content and len(content) >= 6 and not content.startswith("如果您遵循"):
                     key_points.append(content[:200])
+        elif sec_name != "_intro":
+            for ln in sec_lines:
+                all_images.extend(_extract_images_from_line(ln, rel_path, source_type))
 
     if not steps and not ingredients:
         return None
+
+    # Pick cover image: prefer explicit preview/finished photo, then intro image, then last image in doc
+    cover_url: str | None = None
+    for alt, url in all_images:
+        if any(k in alt for k in ("成品", "预览", title[:4])) or "成品" in url:
+            cover_url = url
+            break
+    if not cover_url and intro_images:
+        cover_url = intro_images[0]
+    if not cover_url and all_images:
+        cover_url = all_images[-1][1]
 
     total_timer_min = sum(s["timer_sec"] for s in steps) // 60
     prep_minutes = max(10, min(120, total_timer_min + 10 if total_timer_min > 0 else len(steps) * 4 + 8))
@@ -260,6 +326,7 @@ def parse_markdown_text(text: str, rel_path: str, source_type: str) -> dict | No
         "prep_minutes": prep_minutes,
         "difficulty": difficulty,
         "summary": summary,
+        "cover_url": cover_url,
         "tags": list(dict.fromkeys(tags)),
         "ingredients": ingredients,
         "steps": steps,
@@ -327,6 +394,7 @@ async def upsert_catalog_recipes(db: AsyncSession, records: list[dict]) -> tuple
                 "prep_minutes",
                 "difficulty",
                 "summary",
+                "cover_url",
                 "tags",
                 "ingredients",
                 "steps",

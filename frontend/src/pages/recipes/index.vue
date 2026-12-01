@@ -49,14 +49,22 @@
       </view>
     </scroll-view>
 
-    <!-- Magazine-Style No-Image Recipe Cards -->
+    <!-- Recipe Cards with Optional CDN Cover Image -->
     <view
       v-for="r in recipes"
       :key="r.id"
       class="magazine-card"
       @tap="openDetail(r.id)"
     >
+      <image
+        v-if="r.cover_url"
+        :src="r.cover_url"
+        mode="aspectFill"
+        lazy-load
+        style="width: 100%; height: 240rpx; display: block; background: #faf7f2;"
+      />
       <view
+        v-else
         style="height: 10rpx;"
         :style="{ background: cardGradient(r.category) }"
       ></view>
@@ -88,12 +96,18 @@
           <text style="font-size: 24rpx; color: #7e7267;" @tap.stop="promoteRecipe(r)">
             {{ r.stage === "catalog" ? "+ 加入候选池" : r.stage === "candidate" ? "★ 升为私房" : "✓ 私房菜谱" }}
           </text>
-          <view class="btn-soft" style="padding: 10rpx 24rpx; font-size: 24rpx;" @tap.stop="addToday(r.id)">
-            + 今日晚餐
+          <view class="btn-soft" style="padding: 10rpx 24rpx; font-size: 24rpx;" @tap.stop="openPlanPicker(r)">
+            + 加入菜单
           </view>
         </view>
       </view>
     </view>
+
+    <AddToPlanModal
+      v-model:visible="planModalVisible"
+      :recipe-id="pickingRecipe.id"
+      :recipe-title="pickingRecipe.title"
+    />
   </view>
 </template>
 
@@ -102,6 +116,7 @@ import { ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { kitchenApi, type Recipe } from "@/api/kitchen";
 import { useUserStore } from "@/stores/user";
+import AddToPlanModal from "@/components/AddToPlanModal.vue";
 
 const userStore = useUserStore();
 const query = ref("");
@@ -109,6 +124,8 @@ const stage = ref("");
 const category = ref("");
 const recipes = ref<Recipe[]>([]);
 const totalCount = ref(0);
+const planModalVisible = ref(false);
+const pickingRecipe = ref<{ id: number; title: string }>({ id: 0, title: "" });
 
 const stageTabs = [
   { value: "", label: "全部" },
@@ -178,11 +195,9 @@ async function promoteRecipe(r: Recipe) {
   await loadRecipes();
 }
 
-async function addToday(id: number) {
-  const d = new Date();
-  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  await kitchenApi.addMealPlan({ plan_date: today, meal_type: "dinner", recipe_id: id });
-  uni.showToast({ title: "已加入今日菜单", icon: "success" });
+function openPlanPicker(r: Recipe) {
+  pickingRecipe.value = { id: r.id, title: r.title };
+  planModalVisible.value = true;
 }
 
 function openDetail(id: number) {

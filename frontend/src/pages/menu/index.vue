@@ -277,6 +277,7 @@ async function generateWindowShopping() {
 }
 
 function goRecipes() {
+  uni.setStorageSync("target_plan_date", selectedDate.value);
   uni.switchTab({ url: "/pages/recipes/index" });
 }
 function goAi() {

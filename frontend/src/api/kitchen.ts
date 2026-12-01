@@ -30,6 +30,7 @@ export interface StepItem {
   title: string;
   detail: string;
   timer_sec: number;
+  image_url?: string | null;
 }
 
 export interface CookingLog {
